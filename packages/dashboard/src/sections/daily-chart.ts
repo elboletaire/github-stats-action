@@ -1,6 +1,6 @@
 // A zoomable daily chart over an overview strip: the window's lines or stacked bands, presets, a
 // crosshair tooltip per day, drag-to-range on the strip, and wheel or pinch zoom. Shared by the
-// estimated and npm sections, which only differ in their markup and in what a value means.
+// estimated, npm and total sections, which only differ in their markup and in what a value means.
 
 import { MARK } from '@github-stats-action/core/theme';
 import { dayAxis, presetStart, clampView, zoomView, xTicks } from '../days';
@@ -170,7 +170,7 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
     const mark = options.marker;
     if (mark && mark.index >= a && mark.index <= b) {
       const mx0 = x(mark.index);
-      svgEl('line', { x1: mx0, x2: mx0, y1: m.t, y2: y(0), class: 'base' }, chart);
+      svgEl('line', { x1: mx0, x2: mx0, y1: m.t, y2: y(0), class: 'base late', ...introDelay(WIPE_MS) }, chart);
       // the label sits left of the hairline when it is in the right half, so it stays in the plot
       const left = mx0 > m.l + pw / 2;
       svgEl('text', { x: left ? mx0 - 4 : mx0 + 4, y: m.t - 4, class: 'ink late', 'text-anchor': left ? 'end' : 'start', ...introDelay(WIPE_MS) }, chart).textContent = mark.label;

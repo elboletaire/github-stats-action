@@ -18,7 +18,7 @@ export function downloadsTotal(d: Dataset): Section {
   const axis = dayAxis(total.start);
   const { measuredFrom } = total;
   const label = (name: string): string => groups.find((g) => g.name === name)?.label ?? name;
-  // a crossing between an ignored group is not a crossing of the groups the chart shows
+  // a crossing involving the ignored group isn't one between the groups the chart shows
   const crossings = total.crossings.filter((c) => groups.some((g) => g.name === c.ahead) && groups.some((g) => g.name === c.behind));
 
   const tags = (measuredFrom > 0 ? '<span class="est">estimated</span>' : '') + (measuredFrom < n ? '<span class="est meas">measured</span>' : '');
@@ -27,7 +27,8 @@ export function downloadsTotal(d: Dataset): Section {
     : measuredFrom >= n
       ? "Cumulative downloads per group at the end of each UTC day, estimated: each release's downloads spread over its live window."
       : `Cumulative downloads per group at the end of each UTC day. Before the first snapshot on ${axis.long(measuredFrom)} the lines are dashed: each release's downloads spread over its live window, scaled to meet that snapshot's count. From then on they follow the daily snapshots.`;
-  const overtook = crossings.map((c) => ` ${esc(label(c.ahead))} overtook ${esc(label(c.behind))} on ${longDate(c.date)}${c.estimated ? ', estimated' : ''}.`).join('');
+  // the note names the latest three crossings; the rings mark them all
+  const overtook = crossings.slice(-3).map((c) => ` ${esc(label(c.ahead))} overtook ${esc(label(c.behind))} on ${longDate(c.date)}${c.estimated ? ', estimated' : ''}.`).join('');
   const note = `${lead}${overtook} Hover for a day. Drag the strip below to choose the range; wheel or pinch over the chart to zoom, double-click to reset.`;
 
   // one row per month, its last day; the latest day closes the last month
