@@ -56,13 +56,6 @@ The same stars cut to a window, with `{ from: 2024-01-01, title: false, height: 
   <img alt="Downloads per release" src="https://raw.githubusercontent.com/elboletaire/manga-downloader/stats-data/elboletaire/manga-downloader/charts/downloads-per-release-light.svg">
 </picture>
 
-`downloads-total`, manga-downloader:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elboletaire/manga-downloader/stats-data/elboletaire/manga-downloader/charts/downloads-total-dark.svg">
-  <img alt="Total downloads over time" src="https://raw.githubusercontent.com/elboletaire/manga-downloader/stats-data/elboletaire/manga-downloader/charts/downloads-total-light.svg">
-</picture>
-
 `npm-downloads`, password-strength-meter:
 
 <picture>

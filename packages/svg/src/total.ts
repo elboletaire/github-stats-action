@@ -46,7 +46,7 @@ const SAMPLES = 30;
 const CROSSING_MAX = 5;
 /** End labels are kept this far apart vertically. */
 const LABEL_STEP = 13;
-/** A point this close to the straight line between its neighbours is left out of a path. */
+/** A path stays within this many pixels of every point it leaves out. */
 const STRAIGHT_PX = 0.1;
 
 /** The hint kept when titles are hidden: short, so it clears the legend. */
@@ -91,7 +91,8 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
 
   // the first snapshot's day, as a local index: the lines up to and including it are estimated
   const d0 = series.measuredFrom - from;
-  const estimatedAt = (j: number): boolean => series.measuredFrom > 0 && j <= d0;
+  // a window starting on the first snapshot's day has no estimated days, so its first day reads as measured
+  const estimatedAt = (j: number): boolean => d0 > 0 && j <= d0;
   const measuredDay = dayLabel(dayOf(series.start) + series.measuredFrom);
   const single = lines.length === 1;
 
@@ -122,12 +123,13 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
     labelY[i] = Math.max(ends[i]!.y - 10, box.top + 10, floor);
     floor = labelY[i]! + LABEL_STEP;
   }
+  // the whole stack moves up when its lowest label would reach the x labels
+  const lift = Math.max(0, Math.max(...labelY) - (box.bottom - 4));
   const endMarks = ends.flatMap(({ line, y }, i) => {
     const value = line.values[lastJ] ?? 0;
     return [
       endDot(xs[lastJ]!, y, line.color, theme, `${dayLabel(last)}: ${line.label} ${exact(value)}`),
-      // a surface halo keeps the first snapshot's hairline from cutting through the value
-      `<text x="${px(xs[lastJ]! - 8)}" y="${px(labelY[i]!)}" fill="${c.primary}" text-anchor="end" font-size="${TYPE.md}" font-weight="600" stroke="${c.surface}" stroke-width="3" paint-order="stroke">${compact(value)}</text>`,
+      halo({ x: xs[lastJ]! - 8, y: labelY[i]! - lift, value: compact(value), fill: c.primary, anchor: 'end', size: TYPE.md, weight: 600 }, c.surface),
     ];
   });
 
@@ -137,7 +139,7 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
   const rings = crossings.map((x) => {
     const j = x.index - from;
     const ahead = lines.find((l) => l.name === x.ahead)!;
-    const tip = `${x.date}: ${label(x.ahead)} overtakes ${label(x.behind)}${x.estimated ? ' (estimated)' : ''}`;
+    const tip = `${x.date}: ${label(x.ahead)} overtakes ${label(x.behind)}${estimatedAt(j) ? ' (estimated)' : ''}`;
     return `<circle cx="${px(xs[j]!)}" cy="${px(yOf(ahead.values[j] ?? 0))}" r="3.5" fill="none" stroke="${ahead.color}" stroke-width="2"><title>${esc(tip)}</title></circle>`;
   });
 
@@ -174,22 +176,39 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
         theme,
       ),
       ...animated(motion, 'wipe', [...fade, ...lineMarks]),
-      ...animated(motion, 'fade', [...endMarks, ...rings, ...marker], `animation-delay:${LATE_MS}ms`),
+      ...animated(motion, 'fade', [...marker, ...rings, ...endMarks], `animation-delay:${LATE_MS}ms`),
       ...hover,
     ],
     motion ? ['wipe', 'fade'] : [],
   );
 }
 
-/** The path through the points `a` to `b` of the line, inclusive; a point on the straight run between its neighbours is left out. */
-function linePath(xs: number[], ys: number[], a: number, b: number): string {
-  const straight = (i: number): boolean => {
-    const expected = ys[i - 1]! + ((ys[i + 1]! - ys[i - 1]!) * (xs[i]! - xs[i - 1]!)) / (xs[i + 1]! - xs[i - 1]!);
-    return Math.abs(ys[i]! - expected) < STRAIGHT_PX;
-  };
-  const kept: number[] = [];
-  for (let i = a; i <= b; i++) if (i === a || i === b || !straight(i)) kept.push(i);
-  return kept.map((i, k) => `${k === 0 ? 'M' : 'L'}${px(xs[i]!)} ${px(ys[i]!)}`).join('');
+/** The path through the points `a` to `b` of the line, inclusive, thinned to within STRAIGHT_PX of the curve. */
+export function linePath(xs: number[], ys: number[], a: number, b: number): string {
+  return keptPoints(xs, ys, a, b)
+    .map((i, k) => `${k === 0 ? 'M' : 'L'}${px(xs[i]!)} ${px(ys[i]!)}`)
+    .join('');
+}
+
+/** Douglas-Peucker: the indices from `a` to `b` that keep every point within STRAIGHT_PX of the path through them. */
+function keptPoints(xs: number[], ys: number[], a: number, b: number): number[] {
+  let worst = a;
+  let deviation = 0;
+  for (let i = a + 1; i < b; i++) {
+    const expected = ys[a]! + ((ys[b]! - ys[a]!) * (xs[i]! - xs[a]!)) / (xs[b]! - xs[a]!);
+    const off = Math.abs(ys[i]! - expected);
+    if (off > deviation) {
+      deviation = off;
+      worst = i;
+    }
+  }
+  if (deviation <= STRAIGHT_PX) return [a, b];
+  return [...keptPoints(xs, ys, a, worst).slice(0, -1), ...keptPoints(xs, ys, worst, b)];
+}
+
+/** A label over the plot with a surface halo, so the lines and the hairline behind it don't cut through the text. */
+function halo(o: { x: number; y: number; value: string; fill: string; anchor: 'start' | 'end'; size: number; weight: number }, surface: string): string {
+  return `<text x="${px(o.x)}" y="${px(o.y)}" fill="${o.fill}" text-anchor="${o.anchor}" font-size="${o.size}" font-weight="${o.weight}" stroke="${surface}" stroke-width="3" paint-order="stroke">${esc(o.value)}</text>`;
 }
 
 /** The whole line of one group, closed down to the baseline, under its gradient. */
@@ -204,6 +223,6 @@ function measuredMarker(x: number, box: Box, day: string, theme: Theme): string[
   const inside = x + 6 + textWidth(text, TYPE.xs) <= box.right;
   return [
     `<line x1="${px(x)}" x2="${px(x)}" y1="${px(box.top)}" y2="${px(box.bottom)}" stroke="${ink(theme).muted}" stroke-width="1"><title>Measured from ${day}</title></line>`,
-    svgText({ x: inside ? x + 6 : x - 6, y: box.bottom - 6, value: text, fill: ink(theme).muted, anchor: inside ? 'start' : 'end', size: TYPE.xs }),
+    halo({ x: inside ? x + 6 : x - 6, y: box.bottom - 6, value: text, fill: ink(theme).muted, anchor: inside ? 'start' : 'end', size: TYPE.xs, weight: 400 }, ink(theme).surface),
   ];
 }

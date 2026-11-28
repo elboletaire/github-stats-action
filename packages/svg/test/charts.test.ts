@@ -5,6 +5,7 @@ import { buildNpmData, seriesColor, type ChartVariant, type Dataset, type Measur
 import { renderCharts } from '../src/index';
 import { buckets } from '../src/motion';
 import { niceTicks } from '../src/svg';
+import { linePath } from '../src/total';
 
 const fixture = async (): Promise<Dataset> =>
   JSON.parse(await readFile(resolve(import.meta.dirname, '../../../fixtures/dataset.json'), 'utf8')) as Dataset;
@@ -571,6 +572,23 @@ describe('downloads total', () => {
     expect(zones).toBeLessThanOrEqual(34);
     expect(svg).toContain('<title>2026-10-17: Desktop app 300, CLI 11,773 (estimated)</title>');
     expect(svg).toContain('<title>2026-10-18: Desktop app 373, CLI 11,828</title>');
+  });
+
+  it('thins a curved line without losing its bends: a year-long curve stays within a pixel', () => {
+    const xs = Array.from({ length: 366 }, (_, i) => 60 + i * 1.9);
+    const ys = xs.map((_, i) => 250 - (0.9 * i + 0.012 * i * i));
+    const points = [...linePath(xs, ys, 0, xs.length - 1).matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+    expect(points.length).toBeGreaterThan(5);
+    const last = xs.length - 1;
+    expect(points[0]).toEqual([Number(xs[0]!.toFixed(1)), Number(ys[0]!.toFixed(1))]);
+    expect(points.at(-1)).toEqual([Number(xs[last]!.toFixed(1)), Number(ys[last]!.toFixed(1))]);
+    xs.forEach((x, i) => {
+      const k = points.findIndex(([px]) => px >= x);
+      const [x0, y0] = points[Math.max(0, k - 1)]!;
+      const [x1, y1] = points[k]!;
+      const y = x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+      expect(Math.abs(y - ys[i]!)).toBeLessThan(1);
+    });
   });
 
   it('keeps a 1,400 day line to a few points where it runs straight', async () => {
