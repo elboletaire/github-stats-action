@@ -89,7 +89,7 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
   const motion = animates(all.charts, 'downloads-total');
   const c = ink(theme);
 
-  // the first snapshot's day, as a local index: the lines up to and including it are estimated
+  // the first snapshot's day, as a local index: the days before it are estimated
   const d0 = series.measuredFrom - from;
   // a day before the first snapshot's day is estimated; the first snapshot's day holds the snapshot's count, so it's measured
   const estimatedAt = (j: number): boolean => d0 > 0 && j < d0;

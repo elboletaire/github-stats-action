@@ -582,7 +582,7 @@ describe('downloads total', () => {
     expect(zones).toBeGreaterThan(0);
     expect(zones).toBeLessThanOrEqual(34);
     // the first snapshot's day holds the snapshot's count, so it's measured; the days before it are estimated
-    const dated = [...svg.matchAll(/<title>(\d{4}-\d{2}-\d{2}): (?!overtakes)[^<]*<\/title>/g)].map((m) => ({ day: m[1]!, tip: m[0] }));
+    const dated = [...svg.matchAll(/fill-opacity="0"><title>(\d{4}-\d{2}-\d{2}): [^<]*<\/title>/g)].map((m) => ({ day: m[1]!, tip: m[0] }));
     expect(dated.filter((d) => d.day < '2026-10-17').length).toBeGreaterThan(0);
     for (const { day, tip } of dated) expect(tip.includes('(estimated)'), day).toBe(day < '2026-10-17');
     expect(svg).toContain('<title>2026-10-17: Desktop app 300, CLI 11,773</title>');
