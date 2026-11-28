@@ -140,6 +140,46 @@ describe('downloads per day window', () => {
   });
 });
 
+describe('downloads total window', () => {
+  it('starts the axis 29 days before the snapshot day, from zero, and ends on the totals', async () => {
+    const svg = chart(renderCharts(await withCharts({ 'downloads-total': { range: '30d' } })), 'charts/downloads-total-light.svg');
+    const labels = xLabels(svg);
+    expect(labels[0]).toEqual({ x: 60, anchor: 'start', value: 'Sep 19' });
+    expect(labels.at(-1)).toEqual({ x: 776, anchor: 'end', value: 'Oct 18' });
+    expect(svg).toContain('>0</text>');
+    expect(svg).toMatch(/<title>2026-09-19: Desktop app \d+, CLI [1-9][\d,]*/);
+    expect(svg).toContain('<desc id="desc">Total downloads over time: Desktop app 373, CLI 11,828 on 2026-10-18.</desc>');
+    expect(svg).toContain('>373</text>');
+    expect(svg).toContain('>12K</text>');
+  });
+
+  it('marks the first snapshot inside the window, with the dashed estimate before it', async () => {
+    const svg = chart(renderCharts(await withCharts({ 'downloads-total': { range: '30d' } })), 'charts/downloads-total-light.svg');
+    expect(svg).toContain('stroke-dasharray="5 4"');
+    expect(svg).toContain('>Cumulative by group; dashed: estimated before the first snapshot on 2026-10-17</text>');
+    expect(svg).toContain('<title>Measured from 2026-10-17</title>');
+    expect(svg).toContain('>Measured from Oct 17</text>');
+  });
+
+  it('says the window is measured, with no dashed line and no marker, when it starts on the first snapshot', async () => {
+    for (const from of ['2026-10-17', '2026-10-18']) {
+      const svg = chart(renderCharts(await withCharts({ 'downloads-total': { from } })), 'charts/downloads-total-light.svg');
+      expect(svg, from).not.toContain('stroke-dasharray');
+      expect(svg, from).not.toContain('Measured from');
+      expect(svg, from).toContain('>Cumulative by group, measured from daily snapshots</text>');
+      expect(svg, from).not.toMatch(/NaN|Infinity/);
+    }
+  });
+
+  it('says the window holds no downloads when it misses the history', async () => {
+    const svg = chart(renderCharts(await withCharts({ 'downloads-total': { from: '2030-01-01' } })), 'charts/downloads-total-light.svg');
+    expect(svg).toContain('No downloads in this window');
+    expect(svg).not.toContain('No downloads yet');
+    expect(svg).not.toContain('<path ');
+  });
+
+});
+
 describe('downloads per release window', () => {
   it('draws the releases published in the window and hides the epochs before it', async () => {
     const data = await withCharts({ 'downloads-per-release': { from: '2026-10-01' } });

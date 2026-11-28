@@ -7,6 +7,7 @@ import {
   windowOf,
   type ChartName,
   type ChartWindow,
+  type CumulativeDownloads,
   type Dataset,
   type EstimatedDaily,
   type NpmData,
@@ -78,4 +79,13 @@ export function windowed(dataset: Dataset, chart: ChartName): Dataset {
     return { ...dataset, cloudflare: { ...dataset.cloudflare, days: dataset.cloudflare.days.filter((d) => inWindow(d.date, w)) } };
   }
   return dataset;
+}
+
+/** The indices of the series' days inside the window, clamped to its axis; undefined when the window misses the axis. */
+export function windowDays(series: CumulativeDownloads, w: ChartWindow): { from: number; to: number } | undefined {
+  const count = Object.values(series.groups)[0]?.length ?? 0;
+  const origin = dayOf(series.start);
+  const from = Math.max(0, dayOf(w.start) - origin);
+  const to = Math.min(count - 1, dayOf(w.end) - origin);
+  return from <= to ? { from, to } : undefined;
 }

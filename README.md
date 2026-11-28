@@ -56,6 +56,13 @@ The same stars cut to a window, with `{ from: 2024-01-01, title: false, height: 
   <img alt="Downloads per release" src="https://raw.githubusercontent.com/elboletaire/manga-downloader/stats-data/elboletaire/manga-downloader/charts/downloads-per-release-light.svg">
 </picture>
 
+`downloads-total`, manga-downloader:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elboletaire/manga-downloader/stats-data/elboletaire/manga-downloader/charts/downloads-total-dark.svg">
+  <img alt="Total downloads over time" src="https://raw.githubusercontent.com/elboletaire/manga-downloader/stats-data/elboletaire/manga-downloader/charts/downloads-total-light.svg">
+</picture>
+
 `npm-downloads`, password-strength-meter:
 
 <picture>
@@ -376,6 +383,17 @@ The SVG, as an image:
 </picture>
 ```
 
+The charts the action writes, each as `charts/<name>-light.svg` and `-dark.svg`:
+
+| Name | Shows | Written when |
+|---|---|---|
+| `stars` | Cumulative stargazers over time | always |
+| `downloads-per-day` | Release downloads per day: measured bars once there are 14 days of snapshots, the estimate as areas before that | release downloads are counted |
+| `downloads-per-release` | Downloads per release, stacked by group, with epoch markers | release downloads are counted |
+| `downloads-total` | Cumulative release downloads by group, dashed where estimated, a ring where one group overtakes another | release downloads are counted |
+| `npm-downloads` | Weekly npm downloads, stacked by package | `npm` is set |
+| `cloudflare-users` | Daily users, a Total line over a fade, one line per `primary` value | `cloudflare` is set |
+
 ## Config
 
 The file is YAML, optional, read from `.github/stats.yml` by default. Unknown keys are an error. Example: [examples/stats.yml](examples/stats.yml), for a project called `acme`.
@@ -401,6 +419,7 @@ charts:                                        # README SVG charts; animate also
   stars: { from: 2024-01-01, animate: false }  # the window: a date, a year or a month
   downloads-per-day: { range: 90d }            # or a length counted back from the latest day
   downloads-per-release: { last: 20 }          # the last N releases instead
+  downloads-total: { from: 2024-01-01 }        # running totals by group
   npm-downloads: { range: 1y }
   cloudflare-users: { range: 1y }
 docker: acme/acme           # optional Docker Hub image
@@ -416,11 +435,12 @@ npm:                        # optional npm packages, counted daily
 - `platforms`: `match` and `label`. Without a matching rule, the asset name minus the tag, repo name and archive suffixes is used.
 - `releases`: `true` by default. Release downloads show only when some release has an asset that counts (not ignored), so a repo without release assets gets no download views. `false` hides them even when assets count. The snapshots keep the counts either way, so turning it back on restores the history.
 - `npm`: npm package names, or `{ package, label }` (the label defaults to the name). Scoped names work. `downloads`, `downloads-week`, `downloads-total` and names ending in `-week` are reserved for the badges. Up to 8: each package takes one of the eight palette colours, and a ninth would repeat one in the stacked charts, where two touching segments of one colour can't be told apart. Absent means no npm requests at all.
-- `charts`: `titles` (default `true`) shows or hides the title of the README SVGs (a note that says what the data is stays: estimated or measured); a chart's own `title` (`stars`, `downloads-per-day`, `downloads-per-release`, `npm-downloads`, `cloudflare-users`) overrides it. The dashboard keeps its headings.
-  - `animate` (default `true`): charts animate once on load: the README SVGs, and the dashboard on its first draw only (not on zoom, resize or switching repos). `downloads-per-day`'s `animate` covers the dashboard's estimated and measured charts; its traffic and periods charts follow only `charts.animate`. The dashboard's Cloudflare charts, the daily users and each `chart: true` dimension, follow `cloudflare-users`' animate. `animate: false` under `charts` turns it off everywhere, and a chart's own `animate` overrides it. Viewers whose system asks for reduced motion never see the animation.
+- `charts`: `titles` (default `true`) shows or hides the title of the README SVGs (a note that says what the data is stays: estimated or measured); a chart's own `title` (`stars`, `downloads-per-day`, `downloads-total`, `downloads-per-release`, `npm-downloads`, `cloudflare-users`) overrides it. The dashboard keeps its headings.
+  - `animate` (default `true`): charts animate once on load: the README SVGs, and the dashboard on its first draw only (not on zoom, resize or switching repos). `downloads-per-day`'s `animate` covers the dashboard's estimated and measured charts; its traffic and periods charts follow only `charts.animate`. `downloads-total`'s `animate` covers the dashboard's total downloads chart. The dashboard's Cloudflare charts, the daily users and each `chart: true` dimension, follow `cloudflare-users`' animate. `animate: false` under `charts` turns it off everywhere, and a chart's own `animate` overrides it. Viewers whose system asks for reduced motion never see the animation.
   - Each chart can cover a window, set per chart (there is no global default). `from` is the first day: `2024-06-01`, `2024-06` or `2024`, quoted or not (`from: 2024` and `from: "2024"` both work). `range` is a length counted back from the latest day, inclusive: `30d`, `6m`, `1y`. `from` and `range` are exclusive. A window longer than the history shows all of it; absent means all history.
   - `stars` samples the window (the count on its first day is where the curve starts, and the y axis keeps the real total). `downloads-per-day` and `npm-downloads` start their x axis at the window start, and the bars or areas of `downloads-per-day` are chosen on the whole history, so a short window still shows bars. `downloads-per-release` takes the releases published in the window, or with `last: N` the last N releases; epoch markers outside it are hidden.
   - The window ends on the data's latest day, never the clock, so re-rendering gives the same file. npm's and the Cloudflare chart's windows end on their last stored day.
+  - `downloads-total` keeps the real running totals: its lines start at the count reached by the window's first day, on a y axis from zero.
   - `last` is for `downloads-per-release` only.
   - Variants: `<chart>@<name>` renders another version of a chart with its own options, e.g. `stars@full: { title: false, height: 400 }`. The name is lowercase words joined by `-`. A variant is standalone: it takes none of its base's options, only `titles` and `animate`. Its files are `charts/<chart>-<name>-light.svg` and `-dark.svg`, and it's available when its base is (download charts need release downloads, npm needs `npm`, `cloudflare-users` needs `cloudflare`). The `charts/<chart>-*-(light|dark).svg` files are the action's: a variant removed from the config has its files pruned, so don't name your own files that way.
   - The dashboard isn't windowed: it has its own zoom. `height`, `start-at-zero` and `color` are for `stars` only, and an error on another chart; the dashboard ignores them. `height` (pixels, 200 to 600, default 300) grows the plot and moves the x labels down with it; the title stays put. `start-at-zero` (default `false`) needs a window: the first segment starts at zero and takes in the stars from before the window. It's cosmetic: the later points and the y axis keep the real totals, and the first dot's tooltip keeps the real count. `color` is a quoted hex colour (`"#e3b341"`, or `"#fa0"`) for both modes, or `{ light: "#9a6700", dark: "#e3b341" }` for one per mode; absent means the palette's first colour.

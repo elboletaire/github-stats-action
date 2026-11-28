@@ -160,6 +160,20 @@ describe('cumulativeDownloads', () => {
     expect(c.crossings).toEqual([{ index: 2, date: '2026-01-03', ahead: 'app', behind: 'cli', estimated: true }]);
   });
 
+  it('flags a crossing on the first snapshot day as estimated', () => {
+    // the estimate's last day is the first snapshot's day: app passes cli there, where the series steps to the snapshot
+    const c = cumulativeDownloads(
+      dataset({
+        snapshotAt: '2026-01-05T09:00:00Z',
+        totals: { groups: { app: 15, cli: 4 }, downloads: 19, stars: 0, forks: 0, docker: null, counters: {} },
+        estimatedDaily: { start: '2026-01-01', groups: { app: [0, 0, 0, 5], cli: [2, 2, 2, 0] } },
+        measuredDaily: [measured('2026-01-05', 1, 10, 0)],
+      }),
+    );
+    expect(c.measuredFrom).toBe(3);
+    expect(c.crossings).toEqual([{ index: 3, date: '2026-01-04', ahead: 'app', behind: 'cli', estimated: true }]);
+  });
+
   it('gives no crossing when two groups touch and then separate on the same side', () => {
     const c = cumulativeDownloads(
       dataset({
