@@ -1,12 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildCloudflareData, parseConfig, type Dataset } from '@github-stats-action/core';
-import { cloudflareDaily, countedGroups, periodName, periodShort, pivotColumns, platformTotals } from '../src/model';
+import { buildCloudflareData, cumulativeDownloads, parseConfig, type Dataset } from '@github-stats-action/core';
+import { dayAxis } from '../src/days';
+import { cloudflareDaily, countedGroups, isEstimatedDay, monthEnds, onlyEstimated, periodName, periodShort, pivotColumns, platformTotals } from '../src/model';
 import { colorVar } from '../src/palette';
 
 const fixture = JSON.parse(readFileSync(new URL('../../../fixtures/dataset.json', import.meta.url), 'utf8')) as Dataset;
 
 describe('model', () => {
+  it('estimates the days before the first snapshot day only, which counts as measured', () => {
+    expect(isEstimatedDay(3, 2)).toBe(true);
+    expect(isEstimatedDay(3, 3)).toBe(false);
+    expect(isEstimatedDay(0, 0)).toBe(false);
+  });
+
+  it('is estimated only when the first snapshot day is the only measured one', () => {
+    expect(onlyEstimated(9, 10)).toBe(true);
+    expect(onlyEstimated(9, 11)).toBe(false);
+    expect(onlyEstimated(0, 1)).toBe(false);
+  });
+
   it('names periods after their epoch, and the span before the first one', () => {
     const [before, ...rest] = fixture.periods;
     expect(periodName(before!, fixture.epochs)).toBe('Before v1.0.0');
@@ -29,6 +42,24 @@ describe('model', () => {
     const groups = columns.map((c) => c.group.name);
     expect(groups).toEqual([...groups].sort((a, b) => fixture.groups.findIndex((g) => g.name === a) - fixture.groups.findIndex((g) => g.name === b)));
     expect(countedGroups(fixture).map((g) => g.name)).not.toContain('ignored');
+  });
+
+  it('picks the last day of each month, a partial month included', () => {
+    expect(monthEnds('2026-01-30', 4)).toEqual([1, 3]);
+    expect(monthEnds('2026-01-01', 0)).toEqual([]);
+  });
+
+  it('keeps one total-downloads row per month, ending on the latest day with the totals', () => {
+    const total = cumulativeDownloads(fixture);
+    const length = total.groups[countedGroups(fixture)[0]!.name]!.length;
+    const axis = dayAxis(total.start);
+    const months = new Set(Array.from({ length }, (_, i) => axis.month(i)));
+    const rows = monthEnds(total.start, length);
+    expect(rows.length).toBe(months.size);
+    expect(rows.at(-1)).toBe(length - 1);
+    for (const group of countedGroups(fixture)) {
+      expect(total.groups[group.name]![rows.at(-1)!]).toBe(fixture.totals.groups[group.name]);
+    }
   });
 
   it('maps a group to a palette slot and folds extra groups into the last one', () => {

@@ -102,6 +102,29 @@ describe('pruneDerived', () => {
     expect(await readdir(join(dir, 'npm'))).toEqual(['passcore--core.json']);
   });
 
+  it('removes the downloads-total chart and its variants once they are not produced', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'stats-prune-'));
+    await writeOutputFiles(dir, [
+      { path: 'charts/downloads-total-light.svg', content: '<svg/>' },
+      { path: 'charts/downloads-total-app-dark.svg', content: '<svg/>' },
+    ]);
+    await pruneDerived(dir, []);
+    expect(await readdir(join(dir, 'charts'))).toEqual([]);
+  });
+
+  it('keeps the downloads-total chart and its variants while they are produced', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'stats-prune-'));
+    await writeOutputFiles(dir, [
+      { path: 'charts/downloads-total-light.svg', content: '<svg/>' },
+      { path: 'charts/downloads-total-app-dark.svg', content: '<svg/>' },
+    ]);
+    await pruneDerived(dir, [
+      { path: 'charts/downloads-total-light.svg', content: '' },
+      { path: 'charts/downloads-total-app-dark.svg', content: '' },
+    ]);
+    expect((await readdir(join(dir, 'charts'))).sort()).toEqual(['downloads-total-app-dark.svg', 'downloads-total-light.svg']);
+  });
+
   it('keeps folders and files it does not generate, and removes only stale generated ones', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'stats-prune-'));
     await writeOutputFiles(dir, [

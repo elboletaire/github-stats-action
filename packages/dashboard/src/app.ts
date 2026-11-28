@@ -13,6 +13,7 @@ import { platforms } from './sections/platforms';
 import { releases } from './sections/releases';
 import { snapshots } from './sections/snapshots';
 import { stars } from './sections/stars';
+import { downloadsTotal } from './sections/total';
 import { traffic } from './sections/traffic';
 import { usage } from './sections/usage';
 import type { Section } from './sections/common';
@@ -36,6 +37,7 @@ export function mount(root: HTMLElement, d: Dataset, choice?: RepoChoice): void 
     d.releaseDownloads ? versions(d) : null,
     d.releaseDownloads ? estimated(d) : null,
     d.releaseDownloads ? measured(d) : null,
+    d.releaseDownloads ? downloadsTotal(d) : null,
     d.releaseDownloads ? platforms(d) : null,
     npm(d),
     usage(d),

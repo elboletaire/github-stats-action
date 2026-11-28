@@ -5,6 +5,7 @@ import { buildNpmData, seriesColor, type ChartVariant, type Dataset, type Measur
 import { renderCharts } from '../src/index';
 import { buckets } from '../src/motion';
 import { niceTicks } from '../src/svg';
+import { linePath } from '../src/total';
 
 const fixture = async (): Promise<Dataset> =>
   JSON.parse(await readFile(resolve(import.meta.dirname, '../../../fixtures/dataset.json'), 'utf8')) as Dataset;
@@ -61,6 +62,8 @@ describe('renderCharts', () => {
       'charts/downloads-per-day-light.svg',
       'charts/downloads-per-release-dark.svg',
       'charts/downloads-per-release-light.svg',
+      'charts/downloads-total-dark.svg',
+      'charts/downloads-total-light.svg',
       'charts/stars-dark.svg',
       'charts/stars-light.svg',
     ]);
@@ -206,7 +209,7 @@ describe('niceTicks', () => {
 });
 
 describe('chart options', () => {
-  const CHARTS = { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} };
+  const CHARTS = { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} };
   const withCharts = async (charts: Partial<NonNullable<Dataset['charts']>>): Promise<Dataset> => ({ ...(await fixture()), charts: { ...CHARTS, ...charts } });
   /** The file without its accessible title and description, so only what is drawn is left. */
   const drawn = (svg: string): string => svg.replace(/<(title|desc) id="[^"]*">[^<]*<\/\1>/g, '');
@@ -298,7 +301,7 @@ describe('chart options', () => {
   });
 
   it('draws the stars in the configured colour of each mode, on the line, dots and area', async () => {
-    const dataset = { ...(await fixture()), charts: { titles: true, stars: { color: { light: '#9a6700', dark: '#e3b341' } }, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} } };
+    const dataset = { ...(await fixture()), charts: { titles: true, stars: { color: { light: '#9a6700', dark: '#e3b341' } }, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} } };
     const files = renderCharts(dataset);
     const light = chart(files, 'charts/stars-light.svg');
     const dark = chart(files, 'charts/stars-dark.svg');
@@ -318,7 +321,7 @@ describe('chart options', () => {
   });
 
   it('keeps anything but a hex colour out of the markup', async () => {
-    const dataset = { ...(await fixture()), charts: { titles: true, stars: { color: { light: '"><script>', dark: '#e3b341' } }, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} } } as Dataset;
+    const dataset = { ...(await fixture()), charts: { titles: true, stars: { color: { light: '"><script>', dark: '#e3b341' } }, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} } } as Dataset;
     const svg = chart(renderCharts(dataset), 'charts/stars-light.svg');
     expect(svg).not.toContain('<script>');
     expect(svg).toContain(`stroke="${seriesColor('light', 0)}"`);
@@ -392,7 +395,7 @@ describe('motion', () => {
   const measured = (dataset: Dataset): Dataset => ({ ...dataset, measuredDaily: Array.from({ length: 20 }, (_, i) => day(i, { app: i % 3, cli: 10 + i })) });
   /** The fixture with an npm series, and the same with measured days: together every chart and both downloads modes. */
   const sets = async (charts: Partial<NonNullable<Dataset['charts']>> = {}): Promise<ReturnType<typeof renderCharts>[]> => {
-    const dataset = { ...(await fixture()), npm: npm(), charts: { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {}, ...charts } };
+    const dataset = { ...(await fixture()), npm: npm(), charts: { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {}, ...charts } };
     return [renderCharts(dataset), renderCharts(measured(dataset))];
   };
   /** The file minus its motion: the style, the animation groups, the path length and the line breaks between marks. */
@@ -505,10 +508,126 @@ describe('motion', () => {
   });
 });
 
+describe('downloads total', () => {
+  const CHARTS = { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} };
+  const withTotal = async (charts: Partial<NonNullable<Dataset['charts']>> = {}): Promise<Dataset> => ({ ...(await fixture()), charts: { ...CHARTS, ...charts } });
+  /** The file without its accessible title and description, so only what is drawn is left. */
+  const drawn = (svg: string): string => svg.replace(/<(title|desc) id="[^"]*">[^<]*<\/\1>/g, '');
+
+  it('draws each group as a line with a legend and an end value, dashed up to the first snapshot', async () => {
+    const svg = chart(renderCharts(await withTotal()), 'charts/downloads-total-light.svg');
+    expectWellFormed(svg);
+    expect(svg).toContain('>Total downloads over time<');
+    expect(svg).toContain('>Desktop app<');
+    expect(svg).toContain('>CLI<');
+    expect(svg).toContain('>373</text>');
+    expect(svg).toContain('>12K</text>');
+    expect(svg).toContain('stroke-dasharray="5 4"');
+    expect(svg).toContain('<desc id="desc">Total downloads over time: Desktop app 373, CLI 11,828 on 2026-10-18.</desc>');
+  });
+
+  it('fades one group under its line, with no legend', async () => {
+    const base = await withTotal();
+    const svg = chart(renderCharts({ ...base, groups: base.groups.slice(0, 1) }), 'charts/downloads-total-light.svg');
+    expectWellFormed(svg);
+    expect(svg).toContain('fill="url(#total-fade)"');
+    expect(svg).not.toMatch(/<text [^>]*>Desktop app</);
+  });
+
+  it('keeps the hint and drops the title when titles are hidden', async () => {
+    const svg = chart(renderCharts(await withTotal({ titles: false })), 'charts/downloads-total-light.svg');
+    expect(svg).toContain('<title id="title">Total downloads over time</title>');
+    expect(drawn(svg)).toContain('>Cumulative, dashed estimated<');
+    expect(drawn(svg)).not.toContain('>Total downloads over time<');
+  });
+
+  it('animates the lines with a wipe and the dots and labels with a fade, and not at all when animate is false', async () => {
+    const moving = chart(renderCharts(await withTotal()), 'charts/downloads-total-light.svg');
+    expect(moving).toContain('class="gs-wipe"');
+    expect(moving).toMatch(/<g class="gs-fade" style="animation-delay:1600ms">/);
+    expect(moving).not.toContain('class="gs-draw"');
+    const still = chart(renderCharts(await withTotal({ 'downloads-total': { animate: false } })), 'charts/downloads-total-light.svg');
+    expect(still).not.toContain('<style');
+  });
+
+  /** app is 0 for nine days and then 10, cli is 4 each day: app passes cli on the snapshot's day, the first snapshot's day. */
+  const crossingAtSnapshot = async (charts: Partial<NonNullable<Dataset['charts']>> = {}): Promise<Dataset> => {
+    const base = await fixture();
+    return {
+      ...base,
+      snapshotAt: '2026-01-10T09:00:00Z',
+      estimatedDaily: { start: '2026-01-01', groups: { app: [0, 0, 0, 0, 0, 0, 0, 0, 0, 10], cli: Array(10).fill(4) } },
+      measuredDaily: [],
+      totals: { ...base.totals, groups: { app: 10, cli: 4 } },
+      charts: { ...CHARTS, ...charts },
+    };
+  };
+
+  it('rings a crossing in the overtaking group colour, marked as estimated before the first snapshot', async () => {
+    const data = await crossingAtSnapshot();
+    const svg = chart(renderCharts(data), 'charts/downloads-total-light.svg');
+    const ring = seriesColor('light', data.groups[0]!.color);
+    expect(svg).toMatch(new RegExp(`<circle [^>]*r="3\\.5" fill="none" stroke="${ring}"[^>]*><title>2026-01-10: Desktop app overtakes CLI \\(estimated\\)</title>`));
+  });
+
+  it('still rings a crossing on the first snapshot day when the window starts there', async () => {
+    const svg = chart(renderCharts(await crossingAtSnapshot({ 'downloads-total': { from: '2026-01-10' } })), 'charts/downloads-total-light.svg');
+    expect(svg).toContain('<title>2026-01-10: Desktop app overtakes CLI (estimated)</title>');
+    expect(svg).toContain('>Cumulative by group, measured from daily snapshots</text>');
+  });
+
+  it('titles the hover zones with each group and its count, and flags the estimated days', async () => {
+    const svg = chart(renderCharts(await withTotal()), 'charts/downloads-total-light.svg');
+    const zones = svg.match(/fill-opacity="0"><title>/g)?.length ?? 0;
+    expect(zones).toBeGreaterThan(0);
+    expect(zones).toBeLessThanOrEqual(34);
+    // the first snapshot's day holds the snapshot's count, so it's measured; the days before it are estimated
+    const dated = [...svg.matchAll(/fill-opacity="0"><title>(\d{4}-\d{2}-\d{2}): [^<]*<\/title>/g)].map((m) => ({ day: m[1]!, tip: m[0] }));
+    expect(dated.filter((d) => d.day < '2026-10-17').length).toBeGreaterThan(0);
+    for (const { day, tip } of dated) expect(tip.includes('(estimated)'), day).toBe(day < '2026-10-17');
+    expect(svg).toContain('<title>2026-10-17: Desktop app 300, CLI 11,773</title>');
+    expect(svg).toContain('<title>2026-10-18: Desktop app 373, CLI 11,828</title>');
+  });
+
+  it('thins a curved line without losing its bends: a year-long curve stays within a pixel', () => {
+    const xs = Array.from({ length: 366 }, (_, i) => 60 + i * 1.9);
+    const ys = xs.map((_, i) => 250 - (0.9 * i + 0.012 * i * i));
+    const points = [...linePath(xs, ys, 0, xs.length - 1).matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+    expect(points.length).toBeGreaterThan(5);
+    const last = xs.length - 1;
+    expect(points[0]).toEqual([Number(xs[0]!.toFixed(1)), Number(ys[0]!.toFixed(1))]);
+    expect(points.at(-1)).toEqual([Number(xs[last]!.toFixed(1)), Number(ys[last]!.toFixed(1))]);
+    xs.forEach((x, i) => {
+      const k = points.findIndex(([px]) => px >= x);
+      const [x0, y0] = points[Math.max(0, k - 1)]!;
+      const [x1, y1] = points[k]!;
+      const y = x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+      expect(Math.abs(y - ys[i]!)).toBeLessThan(1);
+    });
+  });
+
+  it('keeps a 1,400 day line to a few points where it runs straight', async () => {
+    const base = await fixture();
+    const start = Date.UTC(2022, 0, 1);
+    const days = (Date.parse('2025-12-05T00:00:00Z') - start) / 86_400_000 + 1;
+    const data: Dataset = {
+      ...base,
+      snapshotAt: '2025-12-05T09:00:00Z',
+      estimatedDaily: { start: '2022-01-01', groups: { app: Array(days).fill(1), cli: Array(days).fill(0) } },
+      measuredDaily: [],
+      totals: { ...base.totals, groups: { app: days, cli: 0 } },
+    };
+    const svg = chart(renderCharts(data), 'charts/downloads-total-light.svg');
+    const dashed = svg.match(/<path d="(M[^"]*)" fill="none"[^>]*stroke-dasharray/)?.[1] ?? '';
+    expect(dashed.match(/L/g)?.length ?? 0).toBeLessThan(10);
+    expect(svg.length).toBeLessThan(20_000);
+  });
+});
+
 describe('stars height', () => {
   const withStars = async (stars: { height?: number }, extra: Partial<NonNullable<Dataset['charts']>> = {}): Promise<Dataset> => ({
     ...(await fixture()),
-    charts: { titles: true, stars, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {}, ...extra },
+    charts: { titles: true, stars, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {}, ...extra },
   });
 
   it('draws the stars chart at its height, with the plot bottom and the x labels moved down', async () => {
@@ -535,11 +654,12 @@ describe('stars height', () => {
 });
 
 describe('chart variants', () => {
-  const CHARTS = { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} };
+  const CHARTS = { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-total': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} };
   const VARIANTS: ChartVariant[] = [
     { chart: 'stars', name: 'full', options: { title: false, height: 400 } },
     { chart: 'downloads-per-day', name: 'year', options: { range: '1y' } },
     { chart: 'downloads-per-release', name: 'recent', options: { last: 5 } },
+    { chart: 'downloads-total', name: 'year', options: { range: '1y' } },
     { chart: 'npm-downloads', name: 'year', options: { range: '1y' } },
   ];
   const withVariants = async (variants: ChartVariant[] = VARIANTS): Promise<Dataset> => ({ ...(await fixture()), charts: { ...CHARTS, variants } });
@@ -568,6 +688,7 @@ describe('chart variants', () => {
       'charts/downloads-per-day-year-dark.svg',
     ]);
     expect(paths).toContain('charts/downloads-per-release-recent-dark.svg');
+    expect(paths).toContain('charts/downloads-total-year-dark.svg');
     expect(paths).not.toContain('charts/npm-downloads-year-light.svg');
   });
 

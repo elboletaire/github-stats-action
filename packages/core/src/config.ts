@@ -112,6 +112,8 @@ export interface ChartsConfig {
   animate?: boolean;
   stars: ChartConfig;
   'downloads-per-day': ChartConfig;
+  /** Cumulative release downloads per group over time, one line per group. */
+  'downloads-total': ChartConfig;
   'downloads-per-release': ChartConfig;
   'npm-downloads': ChartConfig;
   /** Daily users from the Cloudflare source; the chart is left out without `cloudflare` days. */
@@ -123,7 +125,7 @@ export interface ChartsConfig {
 /** The charts the README SVGs are made of, by config key (the file name is the key). */
 export type ChartName = Exclude<keyof ChartsConfig, 'titles' | 'animate' | 'variants'>;
 
-const CHART_NAMES: ChartName[] = ['stars', 'downloads-per-day', 'downloads-per-release', 'npm-downloads', 'cloudflare-users'];
+const CHART_NAMES: ChartName[] = ['stars', 'downloads-per-day', 'downloads-total', 'downloads-per-release', 'npm-downloads', 'cloudflare-users'];
 /** The options a chart section takes; a variant takes the same ones. */
 const CHART_KEYS = ['title', 'animate', 'from', 'range', 'last', 'height', 'start-at-zero', 'color'];
 /** A variant's name: lowercase words joined by `-`, so it reads well in a file name. */
@@ -168,7 +170,15 @@ export const DEFAULT_CONFIG: StatsConfig = {
   counters: [],
   epochs: [],
   platforms: [],
-  charts: { titles: true, stars: {}, 'downloads-per-day': {}, 'downloads-per-release': {}, 'npm-downloads': {}, 'cloudflare-users': {} },
+  charts: {
+    titles: true,
+    stars: {},
+    'downloads-per-day': {},
+    'downloads-total': {},
+    'downloads-per-release': {},
+    'npm-downloads': {},
+    'cloudflare-users': {},
+  },
 };
 
 /** One colour per package in the npm chart and the dashboard, so the list is capped at the palette's slots. */
@@ -427,6 +437,7 @@ function parseCharts(value: unknown): ChartsConfig {
     ...(animate === undefined ? {} : { animate }),
     stars: section('stars'),
     'downloads-per-day': section('downloads-per-day'),
+    'downloads-total': section('downloads-total'),
     'downloads-per-release': section('downloads-per-release'),
     'npm-downloads': section('npm-downloads'),
     'cloudflare-users': section('cloudflare-users'),
