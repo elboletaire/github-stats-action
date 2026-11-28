@@ -123,6 +123,7 @@ describe('charts', () => {
       titles: true,
       stars: {},
       'downloads-per-day': {},
+      'downloads-total': {},
       'downloads-per-release': {},
       'npm-downloads': {},
       'cloudflare-users': {},
@@ -140,6 +141,7 @@ charts:
       titles: false,
       stars: { title: true },
       'downloads-per-day': { title: false },
+      'downloads-total': {},
       'downloads-per-release': {},
       'npm-downloads': {},
       'cloudflare-users': {},
@@ -157,6 +159,7 @@ charts:
       animate: false,
       stars: { animate: true },
       'downloads-per-day': {},
+      'downloads-total': {},
       'downloads-per-release': {},
       'npm-downloads': {},
       'cloudflare-users': {},
@@ -225,6 +228,9 @@ charts:
     ['a height in text', 'charts: { stars: { height: "tall" } }', 'charts.stars.height must be a whole number from 200 to 600'],
     ['a height on another chart', 'charts: { downloads-per-day: { height: 300 } }', 'charts.downloads-per-day.height is only for stars'],
     ['start-at-zero on another chart', 'charts: { npm-downloads: { start-at-zero: true } }', 'charts.npm-downloads.start-at-zero is only for stars'],
+    ['last on downloads-total', 'charts: { downloads-total: { last: 3 } }', 'charts.downloads-total.last is only for downloads-per-release'],
+    ['a height on downloads-total', 'charts: { downloads-total: { height: 300 } }', 'charts.downloads-total.height is only for stars'],
+    ['start-at-zero on downloads-total', 'charts: { downloads-total: { start-at-zero: true } }', 'charts.downloads-total.start-at-zero is only for stars'],
     ['a start-at-zero that is not true or false', 'charts: { stars: { start-at-zero: "yes" } }', 'charts.stars.start-at-zero must be true or false'],
     ['a camelCase startAtZero key', 'charts: { stars: { startAtZero: true } }', 'charts.stars.startAtZero is not a known key'],
   ])('rejects %s', (_, text, message) => {
@@ -509,6 +515,13 @@ describe('chart windows', () => {
     expect(() => parseConfig('charts: { cloudflare-users: { height: 300 } }')).toThrow('charts.cloudflare-users.height is only for stars');
   });
 
+  it('reads the window of downloads-total, and a variant of it', () => {
+    expect(parseConfig('charts: { downloads-total: { range: 1y } }').charts['downloads-total']).toEqual({ range: '1y' });
+    expect(parseConfig('charts: { downloads-total@x: { from: 2024 } }').charts.variants).toEqual([
+      { chart: 'downloads-total', name: 'x', options: { from: '2024-01-01' } },
+    ]);
+  });
+
   it('reads last for downloads per release only', () => {
     expect(parseConfig('charts: { downloads-per-release: { last: 20 } }').charts['downloads-per-release']).toEqual({ last: 20 });
   });
@@ -586,7 +599,7 @@ charts:
     expect(() => parseConfig(text)).toThrow(message);
   });
 
-  it('leaves ChartName to the five base charts', () => {
-    expectTypeOf<ChartName>().toEqualTypeOf<'stars' | 'downloads-per-day' | 'downloads-per-release' | 'npm-downloads' | 'cloudflare-users'>();
+  it('leaves ChartName to the six base charts', () => {
+    expectTypeOf<ChartName>().toEqualTypeOf<'stars' | 'downloads-per-day' | 'downloads-total' | 'downloads-per-release' | 'npm-downloads' | 'cloudflare-users'>();
   });
 });
