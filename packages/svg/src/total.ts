@@ -91,8 +91,8 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
 
   // the first snapshot's day, as a local index: the lines up to and including it are estimated
   const d0 = series.measuredFrom - from;
-  // a window starting on the first snapshot's day has no estimated days, so its first day reads as measured
-  const estimatedAt = (j: number): boolean => d0 > 0 && j <= d0;
+  // a day before the first snapshot's day is estimated; the first snapshot's day holds the snapshot's count, so it's measured
+  const estimatedAt = (j: number): boolean => d0 > 0 && j < d0;
   const measuredDay = dayLabel(dayOf(series.start) + series.measuredFrom);
   const single = lines.length === 1;
 
@@ -139,7 +139,7 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
   const rings = crossings.map((x) => {
     const j = x.index - from;
     const ahead = lines.find((l) => l.name === x.ahead)!;
-    const tip = `${x.date}: ${label(x.ahead)} overtakes ${label(x.behind)}${estimatedAt(j) ? ' (estimated)' : ''}`;
+    const tip = `${x.date}: ${label(x.ahead)} overtakes ${label(x.behind)}${x.estimated ? ' (estimated)' : ''}`;
     return `<circle cx="${px(xs[j]!)}" cy="${px(yOf(ahead.values[j] ?? 0))}" r="3.5" fill="none" stroke="${ahead.color}" stroke-width="2"><title>${esc(tip)}</title></circle>`;
   });
 

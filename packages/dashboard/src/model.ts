@@ -75,6 +75,12 @@ export function monthEnds(start: string, length: number): number[] {
   return out;
 }
 
+/** Whether a day of the cumulative total is estimated: the days before the first snapshot's day. That day holds the snapshot's count, so it is measured. */
+export const isEstimatedDay = (measuredFrom: number, i: number): boolean => measuredFrom > 0 && i < measuredFrom;
+
+/** Whether the total has no measured change, so its only measured day is the first snapshot's: the lines are estimated up to it. */
+export const onlyEstimated = (measuredFrom: number, n: number): boolean => measuredFrom > 0 && measuredFrom >= n - 1;
+
 /** The npm packages on one day axis: one value per UTC day from the first stored day to the latest, per package. */
 export function npmDaily(npm: NpmData): { start: string; series: number[][] } {
   const first = Date.parse(`${npm.first}T00:00:00Z`);

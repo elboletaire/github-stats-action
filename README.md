@@ -384,6 +384,8 @@ The charts the action writes, each as `charts/<name>-light.svg` and `-dark.svg`:
 | `downloads-per-day` | Release downloads per day: measured bars once there are 14 days of snapshots, the estimate as areas before that | release downloads are counted |
 | `downloads-per-release` | Downloads per release, stacked by group, with epoch markers | release downloads are counted |
 | `downloads-total` | Cumulative release downloads by group, dashed where estimated, a ring where one group overtakes another | release downloads are counted |
+
+In `downloads-total`, a crossing on or before the first snapshot's day is marked estimated.
 | `npm-downloads` | Weekly npm downloads, stacked by package | `npm` is set |
 | `cloudflare-users` | Daily users, a Total line over a fade, one line per `primary` value | `cloudflare` is set |
 

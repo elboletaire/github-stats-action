@@ -2,12 +2,24 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildCloudflareData, cumulativeDownloads, parseConfig, type Dataset } from '@github-stats-action/core';
 import { dayAxis } from '../src/days';
-import { cloudflareDaily, countedGroups, monthEnds, periodName, periodShort, pivotColumns, platformTotals } from '../src/model';
+import { cloudflareDaily, countedGroups, isEstimatedDay, monthEnds, onlyEstimated, periodName, periodShort, pivotColumns, platformTotals } from '../src/model';
 import { colorVar } from '../src/palette';
 
 const fixture = JSON.parse(readFileSync(new URL('../../../fixtures/dataset.json', import.meta.url), 'utf8')) as Dataset;
 
 describe('model', () => {
+  it('estimates the days before the first snapshot day only, which counts as measured', () => {
+    expect(isEstimatedDay(3, 2)).toBe(true);
+    expect(isEstimatedDay(3, 3)).toBe(false);
+    expect(isEstimatedDay(0, 0)).toBe(false);
+  });
+
+  it('is estimated only when the first snapshot day is the only measured one', () => {
+    expect(onlyEstimated(9, 10)).toBe(true);
+    expect(onlyEstimated(9, 11)).toBe(false);
+    expect(onlyEstimated(0, 1)).toBe(false);
+  });
+
   it('names periods after their epoch, and the span before the first one', () => {
     const [before, ...rest] = fixture.periods;
     expect(periodName(before!, fixture.epochs)).toBe('Before v1.0.0');

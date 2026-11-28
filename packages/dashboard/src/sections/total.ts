@@ -4,7 +4,7 @@
 import { animates, cumulativeDownloads, type Dataset } from '@github-stats-action/core';
 import { dayAxis, longDate } from '../days';
 import { esc, f0 } from '../format';
-import { countedGroups, monthEnds } from '../model';
+import { countedGroups, isEstimatedDay, monthEnds, onlyEstimated } from '../model';
 import { colorVar } from '../palette';
 import { legendHtml, makeSection, type Section } from './common';
 import { wireDailyChart } from './daily-chart';
@@ -18,13 +18,13 @@ export function downloadsTotal(d: Dataset): Section {
   const axis = dayAxis(total.start);
   const { measuredFrom } = total;
   const label = (name: string): string => groups.find((g) => g.name === name)?.label ?? name;
-  // a crossing involving the ignored group isn't one between the groups the chart shows
-  const crossings = total.crossings.filter((c) => groups.some((g) => g.name === c.ahead) && groups.some((g) => g.name === c.behind));
+  const crossings = total.crossings;
+  const estimatedOnly = onlyEstimated(measuredFrom, n);
 
-  const tags = (measuredFrom > 0 ? '<span class="est">estimated</span>' : '') + (measuredFrom < n ? '<span class="est meas">measured</span>' : '');
+  const tags = (measuredFrom > 0 ? '<span class="est">estimated</span>' : '') + (estimatedOnly ? '' : '<span class="est meas">measured</span>');
   const lead = measuredFrom === 0
     ? 'Cumulative downloads per group at the end of each UTC day, from the daily snapshots.'
-    : measuredFrom >= n
+    : estimatedOnly
       ? "Cumulative downloads per group at the end of each UTC day, estimated: each release's downloads spread over its live window."
       : `Cumulative downloads per group at the end of each UTC day. Before the first snapshot on ${axis.long(measuredFrom)} the lines are dashed: each release's downloads spread over its live window, scaled to meet that snapshot's count. From then on they follow the daily snapshots.`;
   // the note names the latest three crossings; the rings mark them all
@@ -34,7 +34,7 @@ export function downloadsTotal(d: Dataset): Section {
   // one row per month, its last day; the latest day closes the last month
   const rows = monthEnds(total.start, n);
   const table = `<thead><tr><th>Day</th>${groups.map((g) => `<th>${esc(g.label)}</th>`).join('')}<th>Source</th></tr></thead><tbody>` +
-    rows.map((i) => `<tr><td>${esc(axis.long(i))}</td>${series.map((s) => `<td>${f0(s[i] ?? 0)}</td>`).join('')}<td>${i < measuredFrom ? 'Estimated' : 'Measured'}</td></tr>`).join('') +
+    rows.map((i) => `<tr><td>${esc(axis.long(i))}</td>${series.map((s) => `<td>${f0(s[i] ?? 0)}</td>`).join('')}<td>${isEstimatedDay(measuredFrom, i) ? 'Estimated' : 'Measured'}</td></tr>`).join('') +
     '</tbody>';
   const el = makeSection(
     `<div><h2>Total downloads over time${tags}</h2><p class="note">${note}</p></div>` +
@@ -52,9 +52,9 @@ export function downloadsTotal(d: Dataset): Section {
     id: 'total',
     animate: animates(d.charts, 'downloads-total'),
     dashedBefore: measuredFrom > 0 ? measuredFrom : undefined,
-    marker: measuredFrom > 0 ? { index: measuredFrom, label: `Measured from ${axis.short(measuredFrom)}` } : undefined,
+    marker: measuredFrom > 0 && !estimatedOnly ? { index: measuredFrom, label: `Measured from ${axis.short(measuredFrom)}` } : undefined,
     rings: crossings.map((c) => ({ index: c.index, series: groups.findIndex((g) => g.name === c.ahead) })),
-    describe: (v, i) => f0(v) + (i < measuredFrom ? ' (est.)' : ''),
+    describe: (v, i) => f0(v) + (isEstimatedDay(measuredFrom, i) ? ' (est.)' : ''),
   });
   return { el, redraw };
 }

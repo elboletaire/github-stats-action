@@ -550,19 +550,30 @@ describe('downloads total', () => {
     expect(still).not.toContain('<style');
   });
 
-  it('rings a crossing in the overtaking group colour, marked as estimated before the first snapshot', async () => {
+  /** app is 0 for nine days and then 10, cli is 4 each day: app passes cli on the snapshot's day, the first snapshot's day. */
+  const crossingAtSnapshot = async (charts: Partial<NonNullable<Dataset['charts']>> = {}): Promise<Dataset> => {
     const base = await fixture();
-    // app is 0 for nine days and then 10, cli is 4 each day: app passes cli on the snapshot's day, which is the first
-    const data: Dataset = {
+    return {
       ...base,
       snapshotAt: '2026-01-10T09:00:00Z',
       estimatedDaily: { start: '2026-01-01', groups: { app: [0, 0, 0, 0, 0, 0, 0, 0, 0, 10], cli: Array(10).fill(4) } },
       measuredDaily: [],
       totals: { ...base.totals, groups: { app: 10, cli: 4 } },
+      charts: { ...CHARTS, ...charts },
     };
+  };
+
+  it('rings a crossing in the overtaking group colour, marked as estimated before the first snapshot', async () => {
+    const data = await crossingAtSnapshot();
     const svg = chart(renderCharts(data), 'charts/downloads-total-light.svg');
-    const ring = seriesColor('light', base.groups[0]!.color);
+    const ring = seriesColor('light', data.groups[0]!.color);
     expect(svg).toMatch(new RegExp(`<circle [^>]*r="3\\.5" fill="none" stroke="${ring}"[^>]*><title>2026-01-10: Desktop app overtakes CLI \\(estimated\\)</title>`));
+  });
+
+  it('still rings a crossing on the first snapshot day when the window starts there', async () => {
+    const svg = chart(renderCharts(await crossingAtSnapshot({ 'downloads-total': { from: '2026-01-10' } })), 'charts/downloads-total-light.svg');
+    expect(svg).toContain('<title>2026-01-10: Desktop app overtakes CLI (estimated)</title>');
+    expect(svg).toContain('>Cumulative by group, measured from daily snapshots</text>');
   });
 
   it('titles the hover zones with each group and its count, and flags the estimated days', async () => {
@@ -570,7 +581,11 @@ describe('downloads total', () => {
     const zones = svg.match(/fill-opacity="0"><title>/g)?.length ?? 0;
     expect(zones).toBeGreaterThan(0);
     expect(zones).toBeLessThanOrEqual(34);
-    expect(svg).toContain('<title>2026-10-17: Desktop app 300, CLI 11,773 (estimated)</title>');
+    // the first snapshot's day holds the snapshot's count, so it's measured; the days before it are estimated
+    const dated = [...svg.matchAll(/<title>(\d{4}-\d{2}-\d{2}): (?!overtakes)[^<]*<\/title>/g)].map((m) => ({ day: m[1]!, tip: m[0] }));
+    expect(dated.filter((d) => d.day < '2026-10-17').length).toBeGreaterThan(0);
+    for (const { day, tip } of dated) expect(tip.includes('(estimated)'), day).toBe(day < '2026-10-17');
+    expect(svg).toContain('<title>2026-10-17: Desktop app 300, CLI 11,773</title>');
     expect(svg).toContain('<title>2026-10-18: Desktop app 373, CLI 11,828</title>');
   });
 
