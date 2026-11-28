@@ -6,6 +6,7 @@ import { downloadsPerDayChart } from './downloads';
 import { npmDownloadsChart } from './npm';
 import { downloadsPerReleaseChart } from './releases';
 import { starsChart } from './stars';
+import { downloadsTotalChart } from './total';
 import type { Theme } from './svg';
 
 type Chart = (dataset: Dataset, theme: Theme) => string;
@@ -18,6 +19,7 @@ export function renderCharts(dataset: Dataset): OutputFile[] {
       ? [
           ['downloads-per-day', downloadsPerDayChart] as [ChartName, Chart],
           ['downloads-per-release', downloadsPerReleaseChart] as [ChartName, Chart],
+          ['downloads-total', downloadsTotalChart] as [ChartName, Chart],
         ]
       : []),
     ...(dataset.npm ? [['npm-downloads', npmDownloadsChart] as [ChartName, Chart]] : []),

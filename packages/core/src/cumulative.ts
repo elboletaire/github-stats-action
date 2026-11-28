@@ -11,7 +11,7 @@ export interface Crossing {
   /** The group that went from behind to ahead. */
   ahead: string;
   behind: string;
-  /** The day is before the first snapshot, so the series there is estimated. */
+  /** The day is before the first snapshot, or is the first snapshot's day, which the estimate's step can reach. */
   estimated: boolean;
 }
 
@@ -95,7 +95,7 @@ export function cumulativeDownloads(d: Dataset): CumulativeDownloads {
         const next = Math.sign(diff);
         if (sign !== 0 && next !== sign) {
           const [ahead, behind] = next > 0 ? [names[a]!, names[b]!] : [names[b]!, names[a]!];
-          crossings.push({ index: i, date: utcDate(start + i * DAY_MS), ahead, behind, estimated: i < measuredFrom });
+          crossings.push({ index: i, date: utcDate(start + i * DAY_MS), ahead, behind, estimated: measuredFrom > 0 && i <= measuredFrom });
         }
         sign = next;
       }

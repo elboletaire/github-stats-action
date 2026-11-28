@@ -6,7 +6,6 @@ import { HEX_COLOUR_RE, TYPE, animates, drawShares, monotonePath, starsSamples, 
 import {
   areaGradient,
   compact,
-  DAY_MS,
   dayOf,
   emptyNote,
   endDot,
@@ -15,7 +14,6 @@ import {
   heading,
   HEIGHT,
   ink,
-  monthLabel,
   niceTicks,
   PAD,
   PLOT_LEFT,
@@ -26,7 +24,7 @@ import {
   showTitle,
   svgDocument,
   svgText,
-  timeLabel,
+  timeAxis,
   valueAxis,
   WIDTH,
   xLabels,
@@ -40,19 +38,6 @@ import { windowed, windowSet } from './window';
 const PLOT_FOOT = 48;
 
 const boxOf = (titled: boolean, height: number): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled), bottom: height - PLOT_FOOT });
-
-/** The least gap between two axis labels, so they never run into each other. */
-const LABEL_GAP = 44;
-/** Spans up to this many days label only their two ends, with days. */
-const DAY_LABELS_SPAN = 120;
-/** From this many days the axis labels years, below it months. */
-const YEAR_SPAN = 365;
-
-interface AxisLabel {
-  x: number;
-  value: string;
-  anchor: 'start' | 'middle' | 'end';
-}
 
 export function starsChart(all: Dataset, theme: Theme): string {
   const dataset = windowed(all, 'stars');
@@ -120,34 +105,6 @@ export function starsChart(all: Dataset, theme: Theme): string {
     ...animated(motion, 'fade', endLabel(lastX, yOf(last.stars), last, color, theme, box), `animation-delay:${LATE_MS}ms`),
     ...hover,
   ], motion ? ['draw', 'fade', 'pop'] : [], height);
-}
-
-/** The labels of a linear time axis: both ends, then each January (or month start under a year) clear of its neighbours. */
-function timeAxis(first: number, last: number, xOf: (day: number) => number): AxisLabel[] {
-  const label = timeLabel(last - first);
-  if (last <= first) return [{ x: xOf(first), value: label(first), anchor: 'middle' }];
-  const yearly = last - first >= YEAR_SPAN;
-  const inner: AxisLabel[] = [];
-  if (last - first > DAY_LABELS_SPAN) {
-    const from = new Date(first * DAY_MS);
-    const to = new Date(last * DAY_MS);
-    const startMonth = from.getUTCFullYear() * 12 + from.getUTCMonth();
-    const endMonth = to.getUTCFullYear() * 12 + to.getUTCMonth();
-    for (let m = startMonth + 1; m <= endMonth; m++) {
-      if (yearly && m % 12 !== 0) continue;
-      const day = Date.UTC(Math.floor(m / 12), m % 12, 1) / DAY_MS;
-      if (day <= first || day >= last) continue;
-      const value = yearly ? String(Math.floor(m / 12)) : m % 12 === 0 ? monthLabel(day) : monthLabel(day).slice(0, 3);
-      inner.push({ x: xOf(day), value, anchor: 'middle' });
-    }
-  }
-  const x1 = xOf(last);
-  const shown: AxisLabel[] = [{ x: xOf(first), value: label(first), anchor: 'start' }];
-  for (const tick of inner) {
-    if (tick.x - shown[shown.length - 1]!.x >= LABEL_GAP && x1 - tick.x >= LABEL_GAP) shown.push(tick);
-  }
-  shown.push({ x: x1, value: label(last), anchor: 'end' });
-  return shown;
 }
 
 // The end dot and the count above it, inside the plot: to the left of the dot when the label would run past the right edge.
