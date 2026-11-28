@@ -1,7 +1,7 @@
 // Reshaping of the Dataset that more than one section needs. Pure, so it is unit tested.
 
 import { cloudflareUserSeries, type CloudflareData, type CloudflareUserSeries, type Dataset, type GroupInfo, type NpmData, type Period, type ReleaseRow } from '@github-stats-action/core';
-import { DAY_MS } from './days';
+import { DAY_MS, dayAxis } from './days';
 
 /** The group of files the ignore list matched: kept in the data, never counted. */
 export const IGNORED = 'ignored';
@@ -63,6 +63,16 @@ export function releaseCells(release: ReleaseRow): Map<string, number> {
   const cells = new Map<string, number>();
   for (const file of release.files) cells.set(`${file.group}\u0001${file.label}`, file.downloads);
   return cells;
+}
+
+/** The last day index of each month on a day axis from `start` over `length` days; the latest day closes the last month. */
+export function monthEnds(start: string, length: number): number[] {
+  const axis = dayAxis(start);
+  const out: number[] = [];
+  for (let i = 0; i < length; i++) {
+    if (i === length - 1 || axis.month(i + 1) !== axis.month(i)) out.push(i);
+  }
+  return out;
 }
 
 /** The npm packages on one day axis: one value per UTC day from the first stored day to the latest, per package. */

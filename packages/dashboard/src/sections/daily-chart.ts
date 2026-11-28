@@ -42,8 +42,14 @@ export interface DailyOptions {
   id: string;
   /** Whether the chart's config animates it on load. */
   animate: boolean;
-  /** The tooltip text of one series' value on one day. */
-  describe(value: number): string;
+  /** The tooltip text of one series' value on one day, and the day's index. */
+  describe(value: number, index: number): string;
+  /** Lines before this day index are dashed (estimated); the strip stays solid. */
+  dashedBefore?: number;
+  /** A hairline and a label at one day, e.g. where measurement starts. */
+  marker?: { index: number; label: string };
+  /** Rings on one series' value on one day, e.g. where one group overtakes another. */
+  rings?: Array<{ index: number; series: number }>;
 }
 
 /** The path back along a stacked band's base, from `to` down to `from`. */
@@ -134,22 +140,41 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
       svgEl('line', { x1: x(i), x2: x(i), y1: y(0), y2: y(0) + 4, class: 'axis' }, chart);
     }
 
+    // a run of a series' line from day `from` to `to`, as the points of an open path
+    const run = (top: number[], from: number, to: number): string =>
+      top.slice(from, to + 1).map((v, k) => `${x(from + k).toFixed(1)},${y(v).toFixed(1)}`).join('L');
     // one sweep over every series, so the areas and lines wipe in together across the plot: a series is revealed at its own x
     const sweep = series.length ? svgEl('g', { class: 'wipe' }, chart) : chart;
     // the first series is drawn last, so it sits on top when overlapping
     [...series.entries()].reverse().forEach(([j, s]) => {
       const top = tops[j]!;
       const base = bases[j]!;
-      const pts = top.slice(a, b + 1).map((v, k) => `${x(a + k).toFixed(1)},${y(v).toFixed(1)}`).join('L');
+      const pts = run(top, a, b);
       const d = stacked
         ? `M${pts}L${baseEdge(x, y, base, a, b)}Z`
         : `M${x(a)},${y(0)}L${pts}L${x(b)},${y(0)}Z`;
       const fill: Attrs = stacked ? { fill: s.color, 'fill-opacity': MARK.areaStack } : { fill: fadeFill(chart, `${options.id}-fade-${j}`, s.color) };
       svgEl('path', { d, ...fill }, sweep);
-      svgEl('path', { d: `M${pts}`, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, sweep);
+      // the line before `dashedBefore` is dashed and the rest solid; both runs meet on that day
+      const split = options.dashedBefore ?? 0;
+      if (split > a) svgEl('path', { d: `M${run(top, a, Math.min(b, split))}`, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'stroke-dasharray': '5 4' }, sweep);
+      if (split <= b) svgEl('path', { d: `M${run(top, Math.max(a, split), b)}`, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, sweep);
       // the window's right edge is where the sweep ends, so the dot lands then
       svgEl('circle', { cx: x(b), cy: y(top[b] ?? 0), r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late', ...introDelay(WIPE_MS) }, chart);
     });
+    for (const ring of options.rings ?? []) {
+      const s = series[ring.series];
+      if (!s || ring.index < a || ring.index > b) continue;
+      svgEl('circle', { cx: x(ring.index), cy: y(tops[ring.series]![ring.index] ?? 0), r: 6, fill: 'none', stroke: s.color, 'stroke-width': 2, class: 'late', ...introDelay(WIPE_MS) }, chart);
+    }
+    const mark = options.marker;
+    if (mark && mark.index >= a && mark.index <= b) {
+      const mx0 = x(mark.index);
+      svgEl('line', { x1: mx0, x2: mx0, y1: m.t, y2: y(0), class: 'base' }, chart);
+      // the label sits left of the hairline when it is in the right half, so it stays in the plot
+      const left = mx0 > m.l + pw / 2;
+      svgEl('text', { x: left ? mx0 - 4 : mx0 + 4, y: m.t - 4, class: 'ink late', 'text-anchor': left ? 'end' : 'start', ...introDelay(WIPE_MS) }, chart).textContent = mark.label;
+    }
     // end labels beside the dots, nudged apart when two lines end close together
     const ends = series.map((s, j) => ({ s, j, y: y(tops[j]![b] ?? 0) })).sort((p, q) => p.y - q.y);
     ends.forEach((e, k) => {
@@ -177,7 +202,7 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
         dots[j]?.setAttribute('cy', String(y(tops[j]![i] ?? 0)));
         dots[j]?.setAttribute('visibility', 'visible');
       });
-      const rows = series.map((s) => `${esc(s.label)}: ${options.describe(s.values[i] ?? 0)}`);
+      const rows = series.map((s) => `${esc(s.label)}: ${options.describe(s.values[i] ?? 0, i)}`);
       showTip(`<b>${esc(axis.long(i))}</b><br>${rows.join('<br>')}`, ev);
     });
     hit.addEventListener('pointerleave', () => {
