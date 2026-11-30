@@ -154,6 +154,7 @@ describe('the example config', () => {
     expect(config.groups.map((g) => g.name)).toEqual(['desktop', 'cli']);
     expect(config.counters.map((c) => c.name)).toEqual(['updates']);
     expect(config.epochs.map((e) => e.version)).toEqual(['v1.0.0', 'v2.0.0']);
+    expect(config.events).toHaveLength(2);
     expect(config.docker).toBe('acme/acme');
   });
 });

@@ -8,6 +8,9 @@ counters:                   # named counts of matching assets, not downloads
 epochs:                     # dashboard periods and chart markers
   - { version: v1.0.0, label: Rewrite }
   - { version: v2.0.0, label: Desktop app }
+events:                     # your own moments, a dashed line on the date charts
+  - { date: 2026-10-14, label: Posted on r/selfhosted }
+  - { date: 2026-11-02, label: v2 announced on HN, charts: [downloads-total, stars] }
 platforms:                  # label rules for asset names
   - { match: "acme-desktop-*-windows-x64-setup.exe", label: Windows installer }
 badges:                     # badge colours by name; the period badges follow their base
