@@ -3,7 +3,7 @@
 // so its lines start at the count reached by its first day, on a value axis from zero.
 
 import type { Dataset } from '@github-stats-action/core';
-import { TYPE, animates, cumulativeDownloads, windowOf } from '@github-stats-action/core';
+import { TYPE, animates, cumulativeDownloads, visibleEvents, windowOf } from '@github-stats-action/core';
 import {
   areaGradient,
   compact,
@@ -34,11 +34,12 @@ import {
   type Key,
   type Theme,
 } from './svg';
+import { eventMarks } from './events';
 import { LATE_MS, animated } from './motion';
 import { windowDays, windowSet } from './window';
 
 const title = 'Total downloads over time';
-const boxOf = (titled: boolean): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled), bottom: 252 });
+const boxOf = (titled: boolean, labelled = false): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled, labelled), bottom: 252 });
 
 /** Hover zones along the lines: about this many, spread over the window's days. */
 const SAMPLES = 30;
@@ -61,7 +62,6 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
   const series = cumulativeDownloads(all);
   const titled = showTitle(all, 'downloads-total');
   const keys: Key[] = all.groups.map((g) => ({ label: g.label, color: seriesColor(theme, g.color) }));
-  const box = boxOf(titled);
   const count = Object.values(series.groups)[0]?.length ?? 0;
   const w = windowOf(all, 'downloads-total');
   const span = w ? windowDays(series, w) : count > 0 ? { from: 0, to: count - 1 } : undefined;
@@ -74,7 +74,7 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
     const message = windowSet(all, 'downloads-total') ? 'No downloads in this window' : 'No downloads yet';
     return svgDocument(theme, title, `${title}: ${message.toLowerCase()}.`, [
       ...heading(title, 'Cumulative by group', theme, keys, titled, 'Cumulative'),
-      emptyNote(message, box, theme),
+      emptyNote(message, boxOf(titled), theme),
     ]);
   }
 
@@ -82,12 +82,15 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
   const n = to - from + 1;
   const first = dayOf(series.start) + from;
   const last = first + n - 1;
+  const events = visibleEvents(all.events, 'downloads-total', dayLabel(first), dayLabel(last));
+  const box = boxOf(titled, events.length > 0);
   const ticks = niceTicks(peak);
   const top = ticks.at(-1) ?? 1;
   const yOf = (v: number): number => box.bottom - (finite(v) / top) * (box.bottom - box.top);
   const xs = Array.from({ length: n }, (_, j) => (n > 1 ? box.left + (j / (n - 1)) * (box.right - box.left) : (box.left + box.right) / 2));
   const motion = animates(all.charts, 'downloads-total');
   const c = ink(theme);
+  const dayX = (day: number): number => xs[0]! + ((day - first) / Math.max(1, last - first)) * (xs[n - 1]! - xs[0]!);
 
   // the first snapshot's day, as a local index: the days before it are estimated
   const d0 = series.measuredFrom - from;
@@ -161,6 +164,7 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
     return `<rect x="${px(left)}" y="${box.top}" width="${px(right - left)}" height="${box.bottom - box.top}" fill-opacity="0"><title>${esc(tip)}</title></rect>`;
   });
 
+  const marks = eventMarks(events, (date) => dayX(dayOf(date)), box, theme);
   const description = `${title}: ${lines.map((l) => `${l.label} ${exact(l.values[lastJ] ?? 0)}`).join(', ')} on ${dayLabel(last)}.`;
   return svgDocument(
     theme,
@@ -178,6 +182,7 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
       ...animated(motion, 'wipe', [...fade, ...lineMarks]),
       ...animated(motion, 'fade', [...marker, ...rings, ...endMarks], `animation-delay:${LATE_MS}ms`),
       ...hover,
+      ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
     ],
     motion ? ['wipe', 'fade'] : [],
   );
