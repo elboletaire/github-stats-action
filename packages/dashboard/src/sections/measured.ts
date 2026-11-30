@@ -59,7 +59,13 @@ export function measured(d: Dataset): Section {
 
 function drawMeasured(svg: SVGSVGElement, d: Dataset, series: MeasuredSeries, hasDocker: boolean, animate: boolean): void {
   const groups = countedGroups(d);
-  const events = dayEvents(d.events, 'downloads-per-day', series.axis, 0, series.last);
+  // a measured day covers the days that end on its date, so the first one reaches back before day 0, as in the README chart
+  const reach = Math.min(...[...series.byDay].map(([day, e]) => day - e.days + 1));
+  // an event sits on the bar of the measured day whose span holds it; a day inside no span has no mark
+  const events = dayEvents(d.events, 'downloads-per-day', series.axis, reach, series.last).flatMap((e) => {
+    const slot = [...series.byDay].find(([day, m]) => e.index > day - m.days && e.index <= day);
+    return slot ? [{ ...e, index: slot[0] }] : [];
+  });
   const top = M.t + (events.length ? EVENT_ROOM : 0);
   const W = widthOf(svg);
   resetSvg(svg, W, H, playsIntro(animate));

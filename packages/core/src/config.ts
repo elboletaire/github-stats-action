@@ -32,14 +32,16 @@ export interface EpochRule {
 /** The charts with a date axis, where an event can be drawn; `traffic` is on the dashboard only. */
 export type EventChart = Exclude<ChartName, 'downloads-per-release'> | 'traffic';
 
-export const EVENT_CHARTS: readonly EventChart[] = [
-  'downloads-total',
-  'downloads-per-day',
-  'stars',
-  'npm-downloads',
-  'cloudflare-users',
-  'traffic',
-];
+// a Record over every EventChart: a chart added to the type without a name here is a type error
+const EVENT_CHART_NAMES: Record<EventChart, true> = {
+  'downloads-total': true,
+  'downloads-per-day': true,
+  stars: true,
+  'npm-downloads': true,
+  'cloudflare-users': true,
+  traffic: true,
+};
+export const EVENT_CHARTS = Object.keys(EVENT_CHART_NAMES) as EventChart[];
 
 export interface EventRule {
   /** UTC day, YYYY-MM-DD. */

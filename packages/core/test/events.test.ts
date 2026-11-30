@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeLabel, visibleEvents, type LabelSpan } from '../src/events';
+import { placeEvents, placeLabel, visibleEvents, type LabelSpan } from '../src/events';
 import type { EventRule } from '../src/config';
 
 describe('visibleEvents', () => {
@@ -47,25 +47,46 @@ describe('placeLabel', () => {
     for (let i = 0; i < 4; i++) expect(placeLabel(200, 50, placed, bounds)).toBeDefined();
     expect(placeLabel(200, 50, placed, bounds)).toBeUndefined();
   });
+});
+
+describe('placeEvents', () => {
+  const bounds = { left: 8, right: 392 };
 
   it('places events on the same day one after another, right then left then the second row', () => {
-    // each event's line is at x=300, so it lies under the labels of the others unless they keep clear of it
-    const placed: LabelSpan[] = [];
-    const lines = [300];
-    expect(placeLabel(300, 50, placed, { ...bounds, lines })).toMatchObject({ tier: 0, anchor: 'start' });
-    expect(placeLabel(300, 50, placed, { ...bounds, lines })).toMatchObject({ tier: 0, anchor: 'end' });
-    expect(placeLabel(300, 50, placed, { ...bounds, lines })).toMatchObject({ tier: 1, anchor: 'start' });
+    const spots = placeEvents(
+      [300, 300, 300].map((x) => ({ x, width: 50 })),
+      bounds,
+    );
+    expect(spots).toEqual([
+      { x: 306, tier: 0, anchor: 'start' },
+      { x: 294, tier: 0, anchor: 'end' },
+      { x: 306, tier: 1, anchor: 'start' },
+    ]);
   });
 
-  it("keeps the label off another event's line, with 2px to spare", () => {
-    // right of x=100 the label spans 106..156: a line at 150 is under it, one at 158 is too close to it
-    expect(placeLabel(100, 50, [], { ...bounds, lines: [150] })).toEqual({ x: 94, tier: 0, anchor: 'end' });
-    expect(placeLabel(100, 50, [], { ...bounds, lines: [158] })).toEqual({ x: 94, tier: 0, anchor: 'end' });
-    expect(placeLabel(100, 50, [], { ...bounds, lines: [159] })).toEqual({ x: 106, tier: 0, anchor: 'start' });
+  it("gives an event without a label no line to block the others", () => {
+    // the first label is too wide for either side, so its line stays at the plot's top and crosses nothing
+    expect(placeEvents([{ x: 150, width: 1000 }, { x: 100, width: 50 }], bounds)).toEqual([undefined, { x: 106, tier: 0, anchor: 'start' }]);
   });
 
-  it("keeps off another event's line on every row, since that line's row isn't known yet", () => {
-    // both sides of x=100 are crossed by a line: 150 on the right, 42 on the left
-    expect(placeLabel(100, 50, [], { ...bounds, lines: [150, 42] })).toBeUndefined();
+  it('keeps a labelled line off its own row only', () => {
+    // the line at 150 runs through row 0, so the label at 100 keeps off it there, but its row 1 is clear; the line at 42 blocks the left side of row 0
+    const spots = placeEvents([{ x: 150, width: 10 }, { x: 42, width: 10 }, { x: 100, width: 50 }], bounds);
+    expect(spots).toEqual([
+      { x: 156, tier: 0, anchor: 'start' },
+      { x: 48, tier: 0, anchor: 'start' },
+      { x: 106, tier: 1, anchor: 'start' },
+    ]);
+  });
+
+  it("keeps a line from running up through a label on a lower row", () => {
+    // the label at 100 covers 106..156 on row 0, and the line at 130 runs through it on either row
+    expect(placeEvents([{ x: 100, width: 50 }, { x: 130, width: 20 }], bounds)).toEqual([{ x: 106, tier: 0, anchor: 'start' }, undefined]);
+  });
+
+  it('keeps labels off a span drawn without a line, such as a marker', () => {
+    const taken: LabelSpan[] = [{ from: 90, to: 130, tier: 0 }];
+    expect(placeEvents([{ x: 100, width: 30 }], bounds, taken)).toEqual([undefined]);
+    expect(placeEvents([{ x: 200, width: 30 }], bounds, taken)).toEqual([{ x: 206, tier: 0, anchor: 'start' }]);
   });
 });

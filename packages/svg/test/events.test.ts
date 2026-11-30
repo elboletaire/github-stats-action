@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { addDays, buildCloudflareData, buildNpmData, type CloudflareRule, type CloudflareSeries, type Dataset, type EventRule, type NpmDay } from '@github-stats-action/core';
 import { renderCharts } from '../src/index';
 import { eventMarks } from '../src/events';
-import { textWidth } from '../src/svg';
 
 const fixture = async (): Promise<Dataset> =>
   JSON.parse(await readFile(resolve(import.meta.dirname, '../../../fixtures/dataset.json'), 'utf8')) as Dataset;
@@ -146,18 +145,33 @@ describe('event marks on the README date charts', () => {
 });
 
 describe('eventMarks', () => {
-  it("keeps a label off the line of a nearby event", () => {
-    const xs: Record<string, number> = { '2026-03-01': 200 };
-    // the first label, right of its line at 200, would run over the second line at 206 + half its width
-    xs['2026-03-05'] = 206 + Math.floor(textWidth('Launch') / 2);
-    const events = [
-      { date: '2026-03-01', label: 'Launch' },
-      { date: '2026-03-05', label: 'Beta' },
-    ];
-    const box = { left: 60, right: 700, top: 60, bottom: 250 };
-    const svg = eventMarks(events, (date) => xs[date], box, 'light').join('');
-    expect(svg).toContain(`x1="${xs['2026-03-05'].toFixed(1)}"`);
-    expect(svg).toContain('<text x="194.0" y="48.0" fill="');
-    expect(svg).toContain('text-anchor="end">Launch</text>');
+  const box = { left: 60, right: 790, top: 60, bottom: 250 };
+
+  it('lets a label run past the line of an event that has no label', () => {
+    const xs: Record<string, number> = { '2026-03-01': 200, '2026-03-05': 225 };
+    // Beta's label has no free row: its line stays at the plot's top, so Launch keeps its place right of x=200
+    const svg = eventMarks(
+      [{ date: '2026-03-01', label: 'Launch' }, { date: '2026-03-05', label: 'Beta' }],
+      (date) => xs[date],
+      box,
+      'light',
+    ).join('');
+    expect(svg).toContain('<text x="206.0" y="48.0" fill="');
+    expect(svg).not.toContain('>Beta</text>');
+    expect(svg.match(/stroke-dasharray="3 3"/g)).toHaveLength(2);
+  });
+
+  it('puts a label that cannot fit on the row above when the event 40px away takes the row below', () => {
+    const xs: Record<string, number> = { '2026-03-01': 750, '2026-03-02': 790 };
+    // the first label runs left of its line, since the right side is past the edge; the second's line at 790 is clear of it
+    const label = 'a long label that runs on and on';
+    const svg = eventMarks(
+      [{ date: '2026-03-01', label }, { date: '2026-03-02', label }],
+      (date) => xs[date],
+      box,
+      'light',
+    ).join('');
+    expect(svg).toContain('<text x="744.0" y="48.0" fill="');
+    expect(svg).toContain('<text x="784.0" y="34.0" fill="');
   });
 });

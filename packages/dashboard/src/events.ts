@@ -2,13 +2,13 @@
 // plot. The rules and the label placement are core's (core/events), shared with the README SVGs.
 
 import type { EventChart, EventRule } from '@github-stats-action/core';
-import { EVENT_TIER_HEIGHT, placeLabel, visibleEvents, type LabelSpan } from '@github-stats-action/core/events';
+import { EVENT_TIERS, EVENT_TIER_HEIGHT, placeEvents, visibleEvents, type LabelSpan } from '@github-stats-action/core/events';
 import { longDate, type DayAxis } from './days';
 import { introDelay } from './intro';
 import { svgEl } from './svg';
 
 /** The room above a plot for its two rows of event labels. */
-export const EVENT_ROOM = 28;
+export const EVENT_ROOM = EVENT_TIERS * EVENT_TIER_HEIGHT;
 
 /** The width of a label in px at the chart's 11px font, a little generous. */
 export const labelWidth = (text: string): number => text.length * 6.5;
@@ -59,15 +59,11 @@ export function drawEvents(
   events: readonly DayEvent[],
   o: { x: (i: number) => number; a: number; b: number; top: number; bottom: number; width: number; taken?: LabelSpan[]; delay?: number },
 ): void {
-  const placed = [...(o.taken ?? [])];
   const delay = o.delay !== undefined ? introDelay(o.delay) : {};
-  const shown = events.filter((e) => e.index >= o.a && e.index <= o.b);
-  // every drawn event's x first, so each label can keep clear of the lines of the others
-  const xs = shown.map((e) => o.x(e.index));
-  shown.forEach((e, i) => {
-    const x = xs[i]!;
-    const lines = xs.filter((_, j) => j !== i);
-    const spot = placeLabel(x, labelWidth(e.label), placed, { left: 2, right: o.width - 2, lines });
+  const shown = events.filter((e) => e.index >= o.a && e.index <= o.b).map((e) => ({ e, x: o.x(e.index) }));
+  const spots = placeEvents(shown.map(({ e, x }) => ({ x, width: labelWidth(e.label) })), { left: 2, right: o.width - 2 }, o.taken);
+  shown.forEach(({ e, x }, i) => {
+    const spot = spots[i];
     const rowY = o.top - 12 - (spot?.tier ?? 0) * EVENT_TIER_HEIGHT;
     const line = svgEl('line', { x1: x, x2: x, y1: spot ? rowY : o.top, y2: o.bottom, class: 'event late', ...delay }, svg);
     svgEl('title', {}, line).textContent = `${longDate(e.date)}: ${e.label}`;
