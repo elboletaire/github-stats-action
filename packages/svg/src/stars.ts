@@ -106,9 +106,10 @@ export function starsChart(all: Dataset, theme: Theme): string {
       `<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${motion ? ' pathLength="1"' : ''}/>`,
     ]),
     ...dots.flat(),
+    // before the end label, so an event's line in the last days stays under the count
+    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
     ...animated(motion, 'fade', endLabel(lastX, yOf(last.stars), last, color, theme, box), `animation-delay:${LATE_MS}ms`),
     ...hover,
-    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
   ], motion ? ['draw', 'fade', 'pop'] : [], height);
 }
 

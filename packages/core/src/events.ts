@@ -30,19 +30,24 @@ export function visibleEvents(
   return (events ?? []).filter((e) => e.date >= first && e.date <= last && (!e.charts || e.charts.includes(chart)));
 }
 
+/** Pixels a label keeps clear of another event's line: the line runs through every row, so no row is free of it. */
+const LINE_CLEAR = 2;
+
 /**
  * The first free spot for a label `width` px wide beside a line at `x`: right of the line, else left, on the
- * nearest row first. Pushes the span onto `placed`; undefined when every row is taken.
+ * nearest row first. Pushes the span onto `placed`; undefined when every row is taken. `bounds.lines` holds the
+ * x of the other events' lines, which the label must not cover.
  */
 export function placeLabel(
   x: number,
   width: number,
   placed: LabelSpan[],
-  bounds: { left: number; right: number },
+  bounds: { left: number; right: number; lines?: readonly number[] },
   tiers = EVENT_TIERS,
   offset = 6,
   gap = 8,
 ): LabelSpot | undefined {
+  const lines = bounds.lines ?? [];
   for (let tier = 0; tier < tiers; tier++) {
     const options = [
       { x: x + offset, anchor: 'start' as const, from: x + offset, to: x + offset + width },
@@ -50,6 +55,7 @@ export function placeLabel(
     ];
     for (const option of options) {
       if (option.from < bounds.left || option.to > bounds.right) continue;
+      if (lines.some((lx) => option.from - LINE_CLEAR <= lx && lx <= option.to + LINE_CLEAR)) continue;
       if (placed.some((p) => p.tier === tier && option.from < p.to + gap && p.from < option.to + gap)) continue;
       placed.push({ from: option.from, to: option.to, tier });
       return { x: option.x, tier, anchor: option.anchor };

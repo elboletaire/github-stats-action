@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { addDays, buildCloudflareData, buildNpmData, type CloudflareRule, type CloudflareSeries, type Dataset, type EventRule, type NpmDay } from '@github-stats-action/core';
 import { renderCharts } from '../src/index';
+import { eventMarks } from '../src/events';
+import { textWidth } from '../src/svg';
 
 const fixture = async (): Promise<Dataset> =>
   JSON.parse(await readFile(resolve(import.meta.dirname, '../../../fixtures/dataset.json'), 'utf8')) as Dataset;
@@ -140,5 +142,22 @@ describe('event marks on the README date charts', () => {
     expectWellFormed(svg);
     expect(svg).toContain('>Cloud note</text>');
     expect(eventLines(svg)).toBe(1);
+  });
+});
+
+describe('eventMarks', () => {
+  it("keeps a label off the line of a nearby event", () => {
+    const xs: Record<string, number> = { '2026-03-01': 200 };
+    // the first label, right of its line at 200, would run over the second line at 206 + half its width
+    xs['2026-03-05'] = 206 + Math.floor(textWidth('Launch') / 2);
+    const events = [
+      { date: '2026-03-01', label: 'Launch' },
+      { date: '2026-03-05', label: 'Beta' },
+    ];
+    const box = { left: 60, right: 700, top: 60, bottom: 250 };
+    const svg = eventMarks(events, (date) => xs[date], box, 'light').join('');
+    expect(svg).toContain(`x1="${xs['2026-03-05'].toFixed(1)}"`);
+    expect(svg).toContain('<text x="194.0" y="48.0" fill="');
+    expect(svg).toContain('text-anchor="end">Launch</text>');
   });
 });

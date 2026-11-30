@@ -61,13 +61,16 @@ export function drawEvents(
 ): void {
   const placed = [...(o.taken ?? [])];
   const delay = o.delay !== undefined ? introDelay(o.delay) : {};
-  for (const e of events) {
-    if (e.index < o.a || e.index > o.b) continue;
-    const x = o.x(e.index);
-    const spot = placeLabel(x, labelWidth(e.label), placed, { left: 2, right: o.width - 2 });
+  const shown = events.filter((e) => e.index >= o.a && e.index <= o.b);
+  // every drawn event's x first, so each label can keep clear of the lines of the others
+  const xs = shown.map((e) => o.x(e.index));
+  shown.forEach((e, i) => {
+    const x = xs[i]!;
+    const lines = xs.filter((_, j) => j !== i);
+    const spot = placeLabel(x, labelWidth(e.label), placed, { left: 2, right: o.width - 2, lines });
     const rowY = o.top - 12 - (spot?.tier ?? 0) * EVENT_TIER_HEIGHT;
     const line = svgEl('line', { x1: x, x2: x, y1: spot ? rowY : o.top, y2: o.bottom, class: 'event late', ...delay }, svg);
     svgEl('title', {}, line).textContent = `${longDate(e.date)}: ${e.label}`;
     if (spot) svgEl('text', { x: spot.x, y: rowY + 4, class: 'ink late', 'text-anchor': spot.anchor, ...delay }, svg).textContent = e.label;
-  }
+  });
 }

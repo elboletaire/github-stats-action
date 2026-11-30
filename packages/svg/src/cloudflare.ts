@@ -106,6 +106,8 @@ export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
     ...animated(motion, 'draw', [
       `<path d="${totalLine}" fill="none" stroke="${colors[0]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${motion ? ' pathLength="1"' : ''}/>`,
     ]),
+    // before the end dot and label, so an event's line in the last days stays under the count
+    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
     ...animated(
       motion,
       'fade',
@@ -115,6 +117,5 @@ export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
       ],
       `animation-delay:${LATE_MS}ms`,
     ),
-    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
   ], motion ? ['draw', 'fade'] : []);
 }

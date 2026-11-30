@@ -11,10 +11,14 @@ import { esc, ink, px, svgText, textWidth, WIDTH, type Box, type Theme } from '.
 export function eventMarks(events: readonly EventRule[], xOf: (date: string) => number | undefined, box: Box, theme: Theme): string[] {
   const placed: LabelSpan[] = [];
   const c = ink(theme);
-  return events.flatMap((event) => {
-    const x = xOf(event.date);
-    if (x === undefined || x < box.left || x > box.right) return [];
-    const spot = placeLabel(x, textWidth(event.label), placed, { left: 8, right: WIDTH - 8 });
+  // every event's x first, so each label can keep clear of the lines of the others
+  const xs = events.map((event) => xOf(event.date));
+  const shown = (x: number | undefined): x is number => x !== undefined && x >= box.left && x <= box.right;
+  return events.flatMap((event, i) => {
+    const x = xs[i];
+    if (!shown(x)) return [];
+    const lines = xs.filter((other, j): other is number => j !== i && shown(other));
+    const spot = placeLabel(x, textWidth(event.label), placed, { left: 8, right: WIDTH - 8, lines });
     const rowY = box.top - 12 - (spot?.tier ?? 0) * EVENT_TIER_HEIGHT;
     return [
       `<line x1="${px(x)}" x2="${px(x)}" y1="${px(spot ? rowY - 4 : box.top)}" y2="${px(box.bottom)}" stroke="${c.muted}" stroke-width="1" stroke-dasharray="3 3"><title>${esc(`${event.date}: ${event.label}`)}</title></line>`,

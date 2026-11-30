@@ -47,4 +47,16 @@ describe('placeLabel', () => {
     for (let i = 0; i < 4; i++) expect(placeLabel(200, 50, placed, bounds)).toBeDefined();
     expect(placeLabel(200, 50, placed, bounds)).toBeUndefined();
   });
+
+  it("keeps the label off another event's line, with 2px to spare", () => {
+    // right of x=100 the label spans 106..156: a line at 150 is under it, one at 158 is too close to it
+    expect(placeLabel(100, 50, [], { ...bounds, lines: [150] })).toEqual({ x: 94, tier: 0, anchor: 'end' });
+    expect(placeLabel(100, 50, [], { ...bounds, lines: [158] })).toEqual({ x: 94, tier: 0, anchor: 'end' });
+    expect(placeLabel(100, 50, [], { ...bounds, lines: [159] })).toEqual({ x: 106, tier: 0, anchor: 'start' });
+  });
+
+  it("keeps off another event's line on every row, so the second row is no way out", () => {
+    // both sides of x=100 are crossed by a line: 150 on the right, 42 on the left
+    expect(placeLabel(100, 50, [], { ...bounds, lines: [150, 42] })).toBeUndefined();
+  });
 });

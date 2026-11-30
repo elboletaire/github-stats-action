@@ -180,9 +180,10 @@ export function downloadsTotalChart(all: Dataset, theme: Theme): string {
         theme,
       ),
       ...animated(motion, 'wipe', [...fade, ...lineMarks]),
+      // before the end labels, so an event's line in the last days stays under the values
+      ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
       ...animated(motion, 'fade', [...marker, ...rings, ...endMarks], `animation-delay:${LATE_MS}ms`),
       ...hover,
-      ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
     ],
     motion ? ['wipe', 'fade'] : [],
   );
