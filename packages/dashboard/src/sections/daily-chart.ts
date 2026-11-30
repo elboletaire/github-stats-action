@@ -50,7 +50,7 @@ export interface DailyOptions {
   dashedBefore?: number;
   /** A hairline and a label at one day, e.g. where measurement starts. */
   marker?: { index: number; label: string };
-  /** Event markers on the chart's start axis; they take a row of labels above the plot. */
+  /** Event markers on the chart's start axis; they take rows of labels above the plot. */
   events?: DayEvent[];
   /** Rings on one series' value on one day, e.g. where one group overtakes another. */
   rings?: Array<{ index: number; series: number }>;

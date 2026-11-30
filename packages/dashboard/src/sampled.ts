@@ -6,7 +6,7 @@ import type { Dataset, StarPoint } from '@github-stats-action/core';
 import { drawShares, monotonePath, starsSamples, type CurvePoint } from '@github-stats-action/core/stars';
 import { type DayAxis, xTicks } from './days';
 import { esc, f0 } from './format';
-import { EVENT_ROOM, drawEvents, eventsOn, type DayEvent } from './events';
+import { EVENT_ROOM, drawEvents, eventsNear, type DayEvent } from './events';
 import { fadeFill, gridLines, resetSvg, svgEl, widthOf } from './svg';
 import { quarterMax, ticks } from './scale';
 import { showTip, tipOn } from './tooltip';
@@ -32,7 +32,7 @@ export interface SampledOptions {
   animate: boolean;
   /** The chart's height in px; the default is the dashboard's usual 240. */
   height?: number;
-  /** Event markers on `axis`; they take a row of labels above the plot. */
+  /** Event markers on `axis`; they take rows of labels above the plot. */
   events?: DayEvent[];
 }
 
@@ -112,7 +112,7 @@ export function drawSampled(svg: SVGSVGElement, o: SampledOptions): void {
     dot.setAttribute('visibility', 'visible');
     // as the README chart's tooltip: the first point keeps its real count when it is drawn at zero
     const before = k === 0 && o.startsAtZero ? ' before the window' : '';
-    const events = eventsOn(o.events, xs[k]!).map((e) => `<br><i>${esc(e.label)}</i>`).join('');
+    const events = eventsNear(o.events, xs, k).map((e) => `<br><i>${esc(e.label)}</i>`).join('');
     showTip(`<b>${esc(axis.long(xs[k]!))}</b><br>${f0(p.stars)} ${p.stars === 1 ? 'star' : 'stars'}${before}${events}`, ev);
   });
   hit.addEventListener('pointerleave', (ev) => {

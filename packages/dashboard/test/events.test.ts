@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EventRule } from '@github-stats-action/core';
 import { dayAxis } from '../src/days';
-import { dayEvents, eventsOn } from '../src/events';
+import { dayEvents, eventsNear, eventsOn, type DayEvent } from '../src/events';
 
 const events: EventRule[] = [
   { date: '2026-09-30', label: 'Before' },
@@ -37,5 +37,17 @@ describe('eventsOn', () => {
     expect(eventsOn(shown, 13).map((e) => e.label)).toEqual(['Posted']);
     expect(eventsOn(shown, 14)).toEqual([]);
     expect(eventsOn(undefined, 0)).toEqual([]);
+  });
+});
+
+describe('eventsNear', () => {
+  it('gives each event to its nearest sample, a tie to the earlier one, and drops those outside the samples', () => {
+    const xs = [0, 10, 20];
+    const at = (index: number, label: string): DayEvent => ({ index, date: '2026-10-01', label });
+    const list = [at(-1, 'before'), at(4, 'a'), at(5, 'b'), at(6, 'c'), at(20, 'd'), at(25, 'after')];
+    expect(eventsNear(list, xs, 0).map((e) => e.label)).toEqual(['a', 'b']);
+    expect(eventsNear(list, xs, 1).map((e) => e.label)).toEqual(['c']);
+    expect(eventsNear(list, xs, 2).map((e) => e.label)).toEqual(['d']);
+    expect(eventsNear(undefined, xs, 0)).toEqual([]);
   });
 });

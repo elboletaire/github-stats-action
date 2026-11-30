@@ -7,7 +7,7 @@ import { longDate, type DayAxis } from './days';
 import { introDelay } from './intro';
 import { svgEl } from './svg';
 
-/** The room the label rows take above a plot: two rows, with the first label's baseline 12px above the plot. */
+/** The room above a plot for its two rows of event labels. */
 export const EVENT_ROOM = 28;
 
 /** The width of a label in px at the chart's 11px font, a little generous. */
@@ -32,6 +32,22 @@ export function dayEvents(events: readonly EventRule[] | undefined, chart: Event
 /** The events on day `index`, for a tooltip. */
 export function eventsOn(events: readonly DayEvent[] | undefined, index: number): DayEvent[] {
   return (events ?? []).filter((e) => e.index === index);
+}
+
+/** The events a sample `xs[k]` stands for: those whose nearest sample it is, within the samples' span. */
+export function eventsNear(events: readonly DayEvent[] | undefined, xs: readonly number[], k: number): DayEvent[] {
+  const first = xs[0] ?? 0;
+  const last = xs[xs.length - 1] ?? first;
+  return (events ?? []).filter((e) => e.index >= first && e.index <= last && nearestSample(xs, e.index) === k);
+}
+
+/** The index in `xs` nearest to `day`; a tie goes to the earlier sample. */
+function nearestSample(xs: readonly number[], day: number): number {
+  let k = 0;
+  xs.forEach((x, j) => {
+    if (Math.abs(x - day) < Math.abs(xs[k]! - day)) k = j;
+  });
+  return k;
 }
 
 /**

@@ -30,7 +30,7 @@ export interface TimelineOptions {
   animate: boolean;
   /** The chart's height in px; the default is the dashboard's usual 240. */
   height?: number;
-  /** Event markers on `axis`; they take a row of labels above the plot. */
+  /** Event markers on `axis`; they take rows of labels above the plot. */
   events?: DayEvent[];
 }
 
