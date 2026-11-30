@@ -60,6 +60,7 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
 
   // one series gets a fade under its line and its last value at the end; several share the legend and the tooltip
   const single = o.series.length === 1;
+  const ends: { ex: number; ey: number; color: string; value: number }[] = [];
   o.series.forEach((s, j) => {
     let d = '';
     let open = false;
@@ -87,15 +88,15 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
     svgEl('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', pathLength: 1, class: 'draw' }, svg);
     const lastK = s.values.length - 1;
     const lastV = s.values[lastK];
-    if (single && lastV != null) {
-      const ex = x(o.xs[lastK] ?? last);
-      const ey = y(lastV);
-      svgEl('circle', { cx: ex, cy: ey, r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late' }, svg);
-      svgEl('text', { x: ex - 8, y: Math.max(m.t + 10, ey - 10), 'text-anchor': 'end', class: 'strong late' }, svg).textContent = f0(lastV);
-    }
+    if (single && lastV != null) ends.push({ ex: x(o.xs[lastK] ?? last), ey: y(lastV), color: s.color, value: lastV });
   });
 
   drawEvents(svg, o.events ?? [], { x, a: first, b: last, top: m.t, bottom: y(0), width: W });
+  // the end marks come after the event lines, so a late event's line does not run through the value
+  for (const e of ends) {
+    svgEl('circle', { cx: e.ex, cy: e.ey, r: 4, fill: e.color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late' }, svg);
+    svgEl('text', { x: e.ex - 8, y: Math.max(m.t + 10, e.ey - 10), 'text-anchor': 'end', class: 'strong late' }, svg).textContent = f0(e.value);
+  }
 
   const cross = svgEl('line', { y1: m.t, y2: y(0), class: 'base', visibility: 'hidden' }, svg);
   const dots = o.series.map((s) => svgEl('circle', { r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, svg));

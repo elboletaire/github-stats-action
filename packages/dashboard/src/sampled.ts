@@ -86,11 +86,11 @@ export function drawSampled(svg: SVGSVGElement, o: SampledOptions): void {
   values.slice(0, -1).forEach((v, i) => {
     svgEl('circle', { cx: x(xs[i]!), cy: y(v), r: 3, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'pop', ...introDelay(DRAW_MS * shares[i]!) }, svg);
   });
+  // the event lines sit under the end dot and its value, so both stay readable on a late event
+  drawEvents(svg, o.events ?? [], { x, a: first, b: last, top: m.t, bottom: base, width: W });
   const endY = y(values[n - 1]!);
   svgEl('circle', { cx: endX, cy: endY, r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late' }, svg);
   svgEl('text', { x: endX - 8, y: Math.max(m.t + 10, endY - 10), 'text-anchor': 'end', class: 'strong late' }, svg).textContent = f0(samples[n - 1]!.stars);
-
-  drawEvents(svg, o.events ?? [], { x, a: first, b: last, top: m.t, bottom: base, width: W });
 
   const cross = svgEl('line', { y1: m.t, y2: base, class: 'base', visibility: 'hidden' }, svg);
   const dot = svgEl('circle', { r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, svg);

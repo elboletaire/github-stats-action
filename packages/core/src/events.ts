@@ -30,7 +30,7 @@ export function visibleEvents(
   return (events ?? []).filter((e) => e.date >= first && e.date <= last && (!e.charts || e.charts.includes(chart)));
 }
 
-/** Pixels a label keeps clear of another event's line: the line runs through every row, so no row is free of it. */
+/** Pixels a label keeps clear of another event's line; that line's row isn't known yet, so it counts on every row. */
 const LINE_CLEAR = 2;
 
 /**

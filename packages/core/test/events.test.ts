@@ -48,6 +48,15 @@ describe('placeLabel', () => {
     expect(placeLabel(200, 50, placed, bounds)).toBeUndefined();
   });
 
+  it('places events on the same day one after another, right then left then the second row', () => {
+    // each event's line is at x=300, so it lies under the labels of the others unless they keep clear of it
+    const placed: LabelSpan[] = [];
+    const lines = [300];
+    expect(placeLabel(300, 50, placed, { ...bounds, lines })).toMatchObject({ tier: 0, anchor: 'start' });
+    expect(placeLabel(300, 50, placed, { ...bounds, lines })).toMatchObject({ tier: 0, anchor: 'end' });
+    expect(placeLabel(300, 50, placed, { ...bounds, lines })).toMatchObject({ tier: 1, anchor: 'start' });
+  });
+
   it("keeps the label off another event's line, with 2px to spare", () => {
     // right of x=100 the label spans 106..156: a line at 150 is under it, one at 158 is too close to it
     expect(placeLabel(100, 50, [], { ...bounds, lines: [150] })).toEqual({ x: 94, tier: 0, anchor: 'end' });
@@ -55,7 +64,7 @@ describe('placeLabel', () => {
     expect(placeLabel(100, 50, [], { ...bounds, lines: [159] })).toEqual({ x: 106, tier: 0, anchor: 'start' });
   });
 
-  it("keeps off another event's line on every row, so the second row is no way out", () => {
+  it("keeps off another event's line on every row, since that line's row isn't known yet", () => {
     // both sides of x=100 are crossed by a line: 150 on the right, 42 on the left
     expect(placeLabel(100, 50, [], { ...bounds, lines: [150, 42] })).toBeUndefined();
   });
