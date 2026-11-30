@@ -234,6 +234,16 @@ describe('Dataset maths on small inputs', () => {
     expect(d.measuredDaily).toEqual([]);
   });
 
+  it('carries the config events, and leaves the key out without any', () => {
+    const withEvents = build({
+      config: parseConfig('events:\n  - { date: 2026-10-14, label: Launch }\n'),
+      snapshots: [snap('2026-10-18', [])],
+      now: new Date('2026-10-18T00:00:00Z'),
+    });
+    expect(withEvents.events).toEqual([{ date: '2026-10-14', label: 'Launch' }]);
+    expect(build({ snapshots: [snap('2026-10-18', [])], now: new Date('2026-10-18T00:00:00Z') })).not.toHaveProperty('events');
+  });
+
   it('refuses to build without snapshots', () => {
     expect(() => build({ snapshots: [], now: new Date() })).toThrow('at least one snapshot');
   });

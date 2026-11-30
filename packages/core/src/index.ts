@@ -9,6 +9,7 @@ export * from './derive';
 export * from './estimate';
 export * from './cumulative';
 export * from './periods';
+export * from './events';
 export * from './csv';
 export * from './traffic';
 export * from './store';
