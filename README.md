@@ -387,6 +387,8 @@ The charts the action writes, each as `charts/<name>-light.svg` and `-dark.svg`:
 | `npm-downloads` | Weekly npm downloads, stacked by package | `npm` is set |
 | `cloudflare-users` | Daily users, a Total line over a fade, one line per `primary` value | `cloudflare` is set |
 
+The date charts (all but `downloads-per-release`) draw the config's `events` as dashed lines with their labels.
+
 In `downloads-total`, a crossing on or before the first snapshot's day is marked estimated.
 
 ## Config
@@ -404,6 +406,9 @@ counters:                   # named counts of matching assets, not downloads
 epochs:                     # dashboard periods and chart markers
   - { version: v1.0.0, label: Rewrite }
   - { version: v2.0.0, label: Desktop app }
+events:                     # your own moments, a dashed line on the date charts
+  - { date: 2026-10-14, label: Posted on r/selfhosted }
+  - { date: 2026-11-02, label: v2 announced on HN, charts: [downloads-total, stars] }
 platforms:                  # label rules for asset names
   - { match: "acme-desktop-*-windows-x64-setup.exe", label: Windows installer }
 badges:                     # badge colours by name; the period badges follow their base
@@ -427,6 +432,7 @@ npm:                        # optional npm packages, counted daily
 - `ignore`: globs on asset names.
 - `counters`: `name`, `label`, `assets`, and `from`, an optional quoted semver; releases before it aren't counted. A counter's assets still count as downloads unless `ignore` also names them. `per-user: true` adds a per-daily-user figure and needs `cloudflare`.
 - `epochs`: `version` as a quoted semver (`"v1.11.0"`, so YAML doesn't read `1.11` as a number), `label` defaults to the version. Optional.
+- `events`: `date` as `YYYY-MM-DD` (the UTC day, unquoted is fine), `label` (non-empty). `charts` is optional and defaults to every date-axis chart: `downloads-total`, `downloads-per-day` (also the dashboard's measured and estimated charts), `stars`, `npm-downloads`, `cloudflare-users` (also its `chart: true` dimensions), and `traffic` (dashboard only). `downloads-per-release` is an error, as it has no date axis. A chart variant draws its base chart's events. Events outside a chart's window are skipped. The dashboard draws them too, and a day's tooltip names its events. Labels that would collide take the row above; past two rows only the line shows, with the label in its tooltip. Sorted by date; events on one day keep their order.
 - `platforms`: `match` and `label`. Without a matching rule, the asset name minus the tag, repo name and archive suffixes is used.
 - `releases`: `true` by default. Release downloads show only when some release has an asset that counts (not ignored), so a repo without release assets gets no download views. `false` hides them even when assets count. The snapshots keep the counts either way, so turning it back on restores the history.
 - `npm`: npm package names, or `{ package, label }` (the label defaults to the name). Scoped names work. `downloads`, `downloads-week`, `downloads-total` and names ending in `-week` are reserved for the badges. Up to 8: each package takes one of the eight palette colours, and a ninth would repeat one in the stacked charts, where two touching segments of one colour can't be told apart. Absent means no npm requests at all.
