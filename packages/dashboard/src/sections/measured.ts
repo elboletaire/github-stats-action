@@ -2,7 +2,7 @@
 
 import { animates, type Dataset, type MeasuredDay } from '@github-stats-action/core';
 import { dayAxis, longDate } from '../days';
-import { EVENT_ROOM, drawEvents, dayEvents, eventsOn } from '../events';
+import { EVENT_ROOM, clampToAxis, drawEvents, dayEvents, eventsOn } from '../events';
 import { introDelay, introStagger, playsIntro } from '../intro';
 import { esc, f0, sgn } from '../format';
 import { countedGroups } from '../model';
@@ -59,13 +59,9 @@ export function measured(d: Dataset): Section {
 
 function drawMeasured(svg: SVGSVGElement, d: Dataset, series: MeasuredSeries, hasDocker: boolean, animate: boolean): void {
   const groups = countedGroups(d);
-  // a measured day covers the days that end on its date, so the first one reaches back before day 0, as in the README chart
+  // the first measured day's span reaches back before day 0, so its events are kept and then drawn on day 0
   const reach = Math.min(...[...series.byDay].map(([day, e]) => day - e.days + 1));
-  // an event sits on the bar of the measured day whose span holds it; a day inside no span has no mark
-  const events = dayEvents(d.events, 'downloads-per-day', series.axis, reach, series.last).flatMap((e) => {
-    const slot = [...series.byDay].find(([day, m]) => e.index > day - m.days && e.index <= day);
-    return slot ? [{ ...e, index: slot[0] }] : [];
-  });
+  const events = clampToAxis(dayEvents(d.events, 'downloads-per-day', series.axis, reach, series.last));
   const top = M.t + (events.length ? EVENT_ROOM : 0);
   const W = widthOf(svg);
   resetSvg(svg, W, H, playsIntro(animate));

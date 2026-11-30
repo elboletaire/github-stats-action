@@ -29,6 +29,11 @@ export function dayEvents(events: readonly EventRule[] | undefined, chart: Event
   }));
 }
 
+/** The events before day 0 move onto day 0, whose bar's span holds them; the rest keep their own day. */
+export function clampToAxis(events: readonly DayEvent[]): DayEvent[] {
+  return events.map((e) => ({ ...e, index: Math.max(0, e.index) }));
+}
+
 /** The events on day `index`, for a tooltip. */
 export function eventsOn(events: readonly DayEvent[] | undefined, index: number): DayEvent[] {
   return (events ?? []).filter((e) => e.index === index);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EventRule } from '@github-stats-action/core';
 import { dayAxis } from '../src/days';
-import { dayEvents, eventsNear, eventsOn, type DayEvent } from '../src/events';
+import { clampToAxis, dayEvents, eventsNear, eventsOn, type DayEvent } from '../src/events';
 
 const events: EventRule[] = [
   { date: '2026-09-30', label: 'Before' },
@@ -49,5 +49,16 @@ describe('eventsNear', () => {
     expect(eventsNear(list, xs, 1).map((e) => e.label)).toEqual(['c']);
     expect(eventsNear(list, xs, 2).map((e) => e.label)).toEqual(['d']);
     expect(eventsNear(undefined, xs, 0)).toEqual([]);
+  });
+});
+
+describe('clampToAxis', () => {
+  it('moves events before day 0 onto day 0 and keeps the rest on their own day', () => {
+    const list: DayEvent[] = [
+      { index: -2, date: '2026-09-27', label: 'before' },
+      { index: 0, date: '2026-09-29', label: 'first' },
+      { index: 6, date: '2026-10-05', label: 'later' },
+    ];
+    expect(clampToAxis(list).map((e) => [e.label, e.index])).toEqual([['before', 0], ['first', 0], ['later', 6]]);
   });
 });
