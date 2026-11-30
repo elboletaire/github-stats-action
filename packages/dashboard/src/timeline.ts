@@ -3,6 +3,7 @@
 import { esc, f0 } from './format';
 import { quarterMax, ticks } from './scale';
 import { type DayAxis, xTicks } from './days';
+import { EVENT_ROOM, drawEvents, eventsOn, type DayEvent } from './events';
 import { showTip, tipOn } from './tooltip';
 import { fadeFill, gridLines, resetSvg, svgEl, widthOf } from './svg';
 import { playsIntro } from './intro';
@@ -29,6 +30,8 @@ export interface TimelineOptions {
   animate: boolean;
   /** The chart's height in px; the default is the dashboard's usual 240. */
   height?: number;
+  /** Event markers on `axis`; they take rows of labels above the plot. */
+  events?: DayEvent[];
 }
 
 const HEIGHT = 240;
@@ -39,7 +42,7 @@ const START_LABEL_GAP = 60;
 export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
   const W = widthOf(svg);
   const H = o.height ?? HEIGHT;
-  const m = { l: 44, r: 16, t: 16, b: 28 };
+  const m = { l: 44, r: 16, t: 16 + (o.events?.length ? EVENT_ROOM : 0), b: 28 };
   resetSvg(svg, W, H, playsIntro(o.animate));
   const first = o.xs[0] ?? 0;
   const last = Math.max(first + 1, o.xs[o.xs.length - 1] ?? first + 1);
@@ -92,6 +95,8 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
     }
   });
 
+  drawEvents(svg, o.events ?? [], { x, a: first, b: last, top: m.t, bottom: y(0), width: W });
+
   const cross = svgEl('line', { y1: m.t, y2: y(0), class: 'base', visibility: 'hidden' }, svg);
   const dots = o.series.map((s) => svgEl('circle', { r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, svg));
   const hit = svgEl('rect', { x: m.l, y: m.t, width: pw, height: H - m.t - m.b, fill: 'transparent' }, svg);
@@ -120,7 +125,8 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
       const unit = value === 1 ? o.unit.one : o.unit.other;
       return `${esc(s.label)}: ${value == null ? '—' : f0(value)} ${esc(unit)}`;
     });
-    showTip(`<b>${esc(o.axis.long(day))}</b><br>${rows.join('<br>')}`, ev);
+    const events = eventsOn(o.events, day).map((e) => `<br><i>${esc(e.label)}</i>`).join('');
+    showTip(`<b>${esc(o.axis.long(day))}</b><br>${rows.join('<br>')}${events}`, ev);
   });
   hit.addEventListener('pointerleave', (ev) => {
     if (ev.pointerType === 'touch') return;

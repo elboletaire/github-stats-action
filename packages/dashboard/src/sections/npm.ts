@@ -2,6 +2,8 @@
 // combined tiles and a table per package. Shown only when the dataset has npm figures.
 
 import { animates, type Dataset } from '@github-stats-action/core';
+import { dayAxis } from '../days';
+import { dayEvents } from '../events';
 import { esc, f0, sgn } from '../format';
 import { npmDaily } from '../model';
 import { colorVar } from '../palette';
@@ -12,6 +14,7 @@ export function npm(d: Dataset): Section | null {
   const data = d.npm;
   if (!data) return null;
   const { start, series } = npmDaily(data);
+  const axis = dayAxis(start);
 
   const tile = (label: string, value: number, change: string): string =>
     `<div class="kpi"><div class="l">${esc(label)}</div><div class="v">${f0(value)}</div><div class="d">${change}</div></div>`;
@@ -48,6 +51,7 @@ export function npm(d: Dataset): Section | null {
     directLabels: data.packages.length <= 4,
     id: 'npm',
     animate: animates(d.charts, 'npm-downloads'),
+    events: dayEvents(d.events, 'npm-downloads', axis, 0, (series[0]?.length ?? 1) - 1),
     describe: (v) => `${f0(v)} downloads`,
   });
   return { el, redraw };

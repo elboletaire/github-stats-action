@@ -2,6 +2,7 @@
 
 import { animates, type Dataset, type TrafficDay } from '@github-stats-action/core';
 import { dayAxis } from '../days';
+import { dayEvents } from '../events';
 import { esc, f0, isoDay } from '../format';
 import { drawTimeline } from '../timeline';
 import { legendHtml, makeSection, type Section } from './common';
@@ -55,6 +56,7 @@ export function traffic(d: Dataset): Section | null {
         axis,
         animate,
         unit: { one: 'per day', other: 'per day' },
+        events: dayEvents(d.events, 'traffic', axis, xs[0] ?? 0, xs[xs.length - 1] ?? 0),
         series: [
           { label: 'Views', color: VIEWS, values: dates.map((date) => views.get(date)?.count ?? null) },
           { label: 'Clones', color: CLONES, values: dates.map((date) => clones.get(date)?.count ?? null) },
