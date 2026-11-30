@@ -3,6 +3,8 @@
 // asks for one. Shown only when the dataset has Cloudflare figures; every users figure is approximate.
 
 import { animates, cloudflareDimensionSeries, cloudflareValueLabel, type CloudflareData, type CloudflareDimensionInfo, type CloudflareShare, type Dataset } from '@github-stats-action/core';
+import { dayAxis } from '../days';
+import { dayEvents } from '../events';
 import { esc, f0, percent } from '../format';
 import { cloudflareDaily } from '../model';
 import { colorVar } from '../palette';
@@ -86,6 +88,7 @@ export function usage(d: Dataset): Section | null {
   const charts = dimensionCharts(cf);
   const el = makeSection(usageHtml(cf, charts));
   const animate = animates(d.charts, 'cloudflare-users');
+  const events = dayEvents(d.events, 'cloudflare-users', dayAxis(start), 0, (lines[0]?.values.length ?? 1) - 1);
   const redraws = [
     wireDailyChart(el.querySelector('[data-main-chart]') as HTMLElement, {
       start,
@@ -99,6 +102,7 @@ export function usage(d: Dataset): Section | null {
       directLabels: lines.length <= 4,
       id: 'usage',
       animate,
+      events,
       describe: (v) => `${f0(v)} users (approx.)`,
     }),
   ];
@@ -112,6 +116,7 @@ export function usage(d: Dataset): Section | null {
         directLabels: series.length <= 4,
         id: `usage-${dimension.name}`,
         animate,
+        events,
         describe: (v) => `${f0(v)} users (approx.)`,
       }),
     );

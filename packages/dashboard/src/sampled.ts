@@ -6,6 +6,7 @@ import type { Dataset, StarPoint } from '@github-stats-action/core';
 import { drawShares, monotonePath, starsSamples, type CurvePoint } from '@github-stats-action/core/stars';
 import { type DayAxis, xTicks } from './days';
 import { esc, f0 } from './format';
+import { EVENT_ROOM, drawEvents, eventsOn, type DayEvent } from './events';
 import { fadeFill, gridLines, resetSvg, svgEl, widthOf } from './svg';
 import { quarterMax, ticks } from './scale';
 import { showTip, tipOn } from './tooltip';
@@ -31,6 +32,8 @@ export interface SampledOptions {
   animate: boolean;
   /** The chart's height in px; the default is the dashboard's usual 240. */
   height?: number;
+  /** Event markers on `axis`; they take a row of labels above the plot. */
+  events?: DayEvent[];
 }
 
 /** The samples of `d` in its `charts.stars` window, placed on `axis`, with the values they are drawn at. */
@@ -48,7 +51,7 @@ export function sampledPoints(d: Dataset, axis: DayAxis): Pick<SampledOptions, '
 export function drawSampled(svg: SVGSVGElement, o: SampledOptions): void {
   const W = widthOf(svg);
   const H = o.height ?? HEIGHT;
-  const m = { l: 44, r: 16, t: 16, b: 28 };
+  const m = { l: 44, r: 16, t: 16 + (o.events?.length ? EVENT_ROOM : 0), b: 28 };
   resetSvg(svg, W, H, playsIntro(o.animate));
   const { axis, samples, values, xs, color } = o;
   const n = samples.length;
@@ -87,6 +90,8 @@ export function drawSampled(svg: SVGSVGElement, o: SampledOptions): void {
   svgEl('circle', { cx: endX, cy: endY, r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late' }, svg);
   svgEl('text', { x: endX - 8, y: Math.max(m.t + 10, endY - 10), 'text-anchor': 'end', class: 'strong late' }, svg).textContent = f0(samples[n - 1]!.stars);
 
+  drawEvents(svg, o.events ?? [], { x, a: first, b: last, top: m.t, bottom: base, width: W });
+
   const cross = svgEl('line', { y1: m.t, y2: base, class: 'base', visibility: 'hidden' }, svg);
   const dot = svgEl('circle', { r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, svg);
   const hit = svgEl('rect', { x: m.l, y: m.t, width: pw, height: H - m.t - m.b, fill: 'transparent' }, svg);
@@ -107,7 +112,8 @@ export function drawSampled(svg: SVGSVGElement, o: SampledOptions): void {
     dot.setAttribute('visibility', 'visible');
     // as the README chart's tooltip: the first point keeps its real count when it is drawn at zero
     const before = k === 0 && o.startsAtZero ? ' before the window' : '';
-    showTip(`<b>${esc(axis.long(xs[k]!))}</b><br>${f0(p.stars)} ${p.stars === 1 ? 'star' : 'stars'}${before}`, ev);
+    const events = eventsOn(o.events, xs[k]!).map((e) => `<br><i>${esc(e.label)}</i>`).join('');
+    showTip(`<b>${esc(axis.long(xs[k]!))}</b><br>${f0(p.stars)} ${p.stars === 1 ? 'star' : 'stars'}${before}${events}`, ev);
   });
   hit.addEventListener('pointerleave', (ev) => {
     if (ev.pointerType === 'touch') return;

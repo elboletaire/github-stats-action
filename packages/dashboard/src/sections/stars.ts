@@ -4,6 +4,7 @@
 
 import { animates, HEX_COLOUR_RE, type Dataset, type Theme } from '@github-stats-action/core';
 import { dayAxis } from '../days';
+import { dayEvents } from '../events';
 import { esc, f0 } from '../format';
 import { colorVar, pageTheme } from '../palette';
 import { drawSampled, sampledPoints } from '../sampled';
@@ -57,6 +58,7 @@ export function stars(d: Dataset): Section {
   const color = colorVar({ color: 0 });
   const animate = animates(d.charts, 'stars');
   const sampled = sampledPoints(d, axis);
+  const events = dayEvents(d.events, 'stars', axis, xs[0] ?? 0, xs[xs.length - 1] ?? 0);
 
   // the last point of each month is the month's count
   const months = new Map<string, { date: string; stars: number }>();
@@ -78,9 +80,9 @@ export function stars(d: Dataset): Section {
   const draw = (): void => {
     noteEl.textContent = notes[view];
     if (view === 'sampled') {
-      drawSampled(svg, { id: 'stars', axis, ...sampled, color: sampledColor(d), animate, height });
+      drawSampled(svg, { id: 'stars', axis, ...sampled, color: sampledColor(d), animate, height, events });
     } else {
-      drawTimeline(svg, { id: 'stars', xs, axis, series: [{ label: 'Stars', color, values }], unit: { one: 'star', other: 'stars' }, startLabel: true, animate, height });
+      drawTimeline(svg, { id: 'stars', xs, axis, series: [{ label: 'Stars', color, values }], unit: { one: 'star', other: 'stars' }, startLabel: true, animate, height, events });
     }
   };
   const buttons = VIEWS.map(([key, label]) => {
