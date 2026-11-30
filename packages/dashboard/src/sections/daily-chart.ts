@@ -3,7 +3,9 @@
 // estimated, npm and total sections, which only differ in their markup and in what a value means.
 
 import { MARK } from '@github-stats-action/core/theme';
+import type { LabelSpan } from '@github-stats-action/core/events';
 import { dayAxis, presetStart, clampView, zoomView, xTicks } from '../days';
+import { EVENT_ROOM, drawEvents, eventsOn, labelWidth, type DayEvent } from '../events';
 import { WIPE_MS, introDelay, playsIntro } from '../intro';
 import { esc, f0 } from '../format';
 import { niceMax, quarterMax, ticks } from '../scale';
@@ -48,6 +50,8 @@ export interface DailyOptions {
   dashedBefore?: number;
   /** A hairline and a label at one day, e.g. where measurement starts. */
   marker?: { index: number; label: string };
+  /** Event markers on the chart's start axis; they take rows of labels above the plot. */
+  events?: DayEvent[];
   /** Rings on one series' value on one day, e.g. where one group overtakes another. */
   rings?: Array<{ index: number; series: number }>;
 }
@@ -121,7 +125,7 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
     const H = 280;
     // the right margin makes room for the end labels, up to a share of the width on a phone
     const longest = Math.max(0, ...series.map((s) => s.label.length * 6.5));
-    const m = { l: 44, r: Math.min(Math.round(longest) + 20, Math.round(W * 0.3)), t: 16, b: 28 };
+    const m = { l: 44, r: Math.min(Math.round(longest) + 20, Math.round(W * 0.3)), t: 16 + (options.events?.length ? EVENT_ROOM : 0), b: 28 };
     const { a, b } = view;
     const L = Math.max(1, b - a);
     const pw = W - m.l - m.r;
@@ -168,13 +172,18 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
       svgEl('circle', { cx: x(ring.index), cy: y(tops[ring.series]![ring.index] ?? 0), r: 6, fill: 'none', stroke: s.color, 'stroke-width': 2, class: 'late', ...introDelay(WIPE_MS) }, chart);
     }
     const mark = options.marker;
+    // the first row of event labels is kept clear of the marker's label, which sits on it
+    const taken: LabelSpan[] = [];
     if (mark && mark.index >= a && mark.index <= b) {
       const mx0 = x(mark.index);
       svgEl('line', { x1: mx0, x2: mx0, y1: m.t, y2: y(0), class: 'base late', ...introDelay(WIPE_MS) }, chart);
       // the label sits left of the hairline when it is in the right half, so it stays in the plot
       const left = mx0 > m.l + pw / 2;
       svgEl('text', { x: left ? mx0 - 4 : mx0 + 4, y: m.t - 4, class: 'ink late', 'text-anchor': left ? 'end' : 'start', ...introDelay(WIPE_MS) }, chart).textContent = mark.label;
+      const w = labelWidth(mark.label);
+      taken.push(left ? { from: mx0 - 4 - w, to: mx0 - 4, tier: 0 } : { from: mx0 + 4, to: mx0 + 4 + w, tier: 0 });
     }
+    drawEvents(chart, options.events ?? [], { x, a, b, top: m.t, bottom: y(0), width: W, taken, delay: WIPE_MS });
     // end labels beside the dots, nudged apart when two lines end close together
     const ends = series.map((s, j) => ({ s, j, y: y(tops[j]![b] ?? 0) })).sort((p, q) => p.y - q.y);
     ends.forEach((e, k) => {
@@ -203,7 +212,8 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
         dots[j]?.setAttribute('visibility', 'visible');
       });
       const rows = series.map((s) => `${esc(s.label)}: ${options.describe(s.values[i] ?? 0, i)}`);
-      showTip(`<b>${esc(axis.long(i))}</b><br>${rows.join('<br>')}`, ev);
+      const events = eventsOn(options.events, i).map((e) => `<br><i>${esc(e.label)}</i>`).join('');
+      showTip(`<b>${esc(axis.long(i))}</b><br>${rows.join('<br>')}${events}`, ev);
     });
     hit.addEventListener('pointerleave', () => {
       cross.setAttribute('visibility', 'hidden');

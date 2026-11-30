@@ -2,7 +2,7 @@
 // primary dimension. All are approximate daily counts, so the labels say so.
 
 import type { Dataset } from '@github-stats-action/core';
-import { animates, cloudflareUserSeries } from '@github-stats-action/core';
+import { animates, cloudflareUserSeries, visibleEvents } from '@github-stats-action/core';
 import {
   areaGradient,
   compact,
@@ -32,11 +32,13 @@ import {
   type Key,
   type Theme,
 } from './svg';
+import { eventMarks } from './events';
 import { animated, LATE_MS } from './motion';
 import { windowed, windowSet } from './window';
 
 const title = 'Daily users';
 const PLOT_BOTTOM = 252;
+const boxOf = (titled: boolean, labelled = false): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled, labelled), bottom: PLOT_BOTTOM });
 
 export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
   const dataset = windowed(all, 'cloudflare-users');
@@ -45,13 +47,12 @@ export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
   const titled = showTitle(dataset, 'cloudflare-users');
   const motion = animates(dataset.charts, 'cloudflare-users');
   const days = cloudflare.days;
-  const box: Box = { left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled), bottom: PLOT_BOTTOM };
 
   if (days.length === 0) {
     const message = windowSet(all, 'cloudflare-users') ? 'No days in this window' : 'No days yet';
     return svgDocument(theme, title, `${title}: ${message.toLowerCase()}.`, [
       ...heading(title, 'Approximate users per day', theme, [], titled),
-      emptyNote(message, box, theme),
+      emptyNote(message, boxOf(titled), theme),
     ]);
   }
 
@@ -63,6 +64,8 @@ export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
   }));
   const total = lines[0]!;
   const end = days.at(-1)!;
+  const events = visibleEvents(dataset.events, 'cloudflare-users', days[0]!.date, end.date);
+  const box = boxOf(titled, events.length > 0);
   const endUsers = total.values.at(-1)!.users;
   const ticks = niceTicks(Math.max(0, ...lines.flatMap((line) => line.values.map((v) => finite(v.users)))));
   const scaleTop = ticks.at(-1) ?? 1;
@@ -87,6 +90,7 @@ export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
 
   const endX = xOf(end.date);
   const endY = yOf(endUsers);
+  const marks = eventMarks(events, xOf, box, theme);
   const note = `Approximate users per day, ${plural(days.length, 'day')} to ${end.date}`;
   return svgDocument(theme, title, `${title}: about ${endUsers} daily users in total on ${end.date}, approximate.`, [
     `<defs>${areaGradient('users-fade', colors[0]!)}</defs>`,
@@ -102,6 +106,8 @@ export function cloudflareUsersChart(all: Dataset, theme: Theme): string {
     ...animated(motion, 'draw', [
       `<path d="${totalLine}" fill="none" stroke="${colors[0]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${motion ? ' pathLength="1"' : ''}/>`,
     ]),
+    // before the end dot and label, so an event's line in the last days stays under the count
+    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
     ...animated(
       motion,
       'fade',

@@ -71,6 +71,47 @@ describe('parseConfig', () => {
   });
 });
 
+describe('events', () => {
+  it('sorts events by date, keeping the charts they name', () => {
+    const config = parseConfig(
+      'events:\n  - { date: 2026-11-02, label: HN, charts: [downloads-total, stars] }\n  - { date: 2026-10-14, label: Reddit }\n',
+    );
+    expect(config.events).toEqual([
+      { date: '2026-10-14', label: 'Reddit' },
+      { date: '2026-11-02', label: 'HN', charts: ['downloads-total', 'stars'] },
+    ]);
+  });
+
+  it('reads an unquoted date', () => {
+    expect(parseConfig('events:\n  - { date: 2026-10-14, label: Launch }\n').events).toEqual([{ date: '2026-10-14', label: 'Launch' }]);
+  });
+
+  it('gives no events by default', () => {
+    expect(parseConfig('').events).toEqual([]);
+  });
+
+  it.each([
+    ['not a list', 'events: {}\n', 'events must be a list'],
+    ['an unknown key', 'events:\n  - { date: 2026-10-14, label: a, color: red }\n', 'events[0].color is not a known key'],
+    ['a date with one-digit day', 'events:\n  - { date: 2026-10-1, label: a }\n', 'events[0].date must be a date such as 2026-10-14'],
+    ['a day-first date', 'events:\n  - { date: 14/10/2026, label: a }\n', 'events[0].date must be a date such as 2026-10-14'],
+    ['a day that does not exist', 'events:\n  - { date: 2026-02-30, label: a }\n', 'events[0].date must be a date such as 2026-10-14'],
+    ['a year alone', 'events:\n  - { date: 2026, label: a }\n', 'events[0].date must be a date such as 2026-10-14'],
+    ['a missing label', 'events:\n  - { date: 2026-10-14 }\n', 'events[0].label must be a non-empty string'],
+    ['a blank label', 'events:\n  - { date: 2026-10-14, label: "  " }\n', 'events[0].label must be a non-empty string'],
+    ['a label YAML reads as a number', 'events:\n  - { date: 2026-10-14, label: 2026 }\n', 'events[0].label must be a non-empty string'],
+    ['charts that are not a list', 'events:\n  - { date: 2026-10-14, label: a, charts: stars }\n', 'events[0].charts must be a list'],
+    ['an empty charts list', 'events:\n  - { date: 2026-10-14, label: a, charts: [] }\n', 'events[0].charts must name at least one chart'],
+    ['a chart that is not known', 'events:\n  - { date: 2026-10-14, label: a, charts: [foo] }\n', "events[0].charts[0] 'foo' is not a date-axis chart"],
+    ['a chart variant', 'events:\n  - { date: 2026-10-14, label: a, charts: [stars@full] }\n', "events[0].charts[0] 'stars@full' is not a date-axis chart"],
+    ['downloads-per-release', 'events:\n  - { date: 2026-10-14, label: a, charts: [downloads-per-release] }\n', "events[0].charts[0] 'downloads-per-release' has no date axis"],
+    ['a chart listed twice', 'events:\n  - { date: 2026-10-14, label: a, charts: [stars, stars] }\n', "events[0].charts 'stars' is listed twice"],
+  ])('rejects %s', (_, text, message) => {
+    expect(() => parseConfig(text)).toThrow(ConfigError);
+    expect(() => parseConfig(text)).toThrow(message);
+  });
+});
+
 describe('loadConfig', () => {
   it('gives the defaults when the file is missing', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'stats-config-'));
@@ -113,6 +154,7 @@ describe('the example config', () => {
     expect(config.groups.map((g) => g.name)).toEqual(['desktop', 'cli']);
     expect(config.counters.map((c) => c.name)).toEqual(['updates']);
     expect(config.epochs.map((e) => e.version)).toEqual(['v1.0.0', 'v2.0.0']);
+    expect(config.events).toHaveLength(2);
     expect(config.docker).toBe('acme/acme');
   });
 });

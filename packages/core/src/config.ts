@@ -29,6 +29,28 @@ export interface EpochRule {
   label: string;
 }
 
+/** The charts with a date axis, where an event can be drawn; `traffic` is on the dashboard only. */
+export type EventChart = Exclude<ChartName, 'downloads-per-release'> | 'traffic';
+
+// a Record over every EventChart: a chart added to the type without a name here is a type error
+const EVENT_CHART_NAMES: Record<EventChart, true> = {
+  'downloads-total': true,
+  'downloads-per-day': true,
+  stars: true,
+  'npm-downloads': true,
+  'cloudflare-users': true,
+  traffic: true,
+};
+export const EVENT_CHARTS = Object.keys(EVENT_CHART_NAMES) as EventChart[];
+
+export interface EventRule {
+  /** UTC day, YYYY-MM-DD. */
+  date: string;
+  label: string;
+  /** The charts that show it; absent means every chart in `EVENT_CHARTS`. */
+  charts?: EventChart[];
+}
+
 export interface PlatformRule {
   /** Glob on the asset name. */
   match: string;
@@ -144,6 +166,8 @@ export interface StatsConfig {
   ignore: string[];
   counters: CounterRule[];
   epochs: EpochRule[];
+  /** Your own dated moments, drawn as lines on the date charts; sorted by date. */
+  events: EventRule[];
   platforms: PlatformRule[];
   charts: ChartsConfig;
   /** Docker Hub image, `namespace/name`. */
@@ -169,6 +193,7 @@ export const DEFAULT_CONFIG: StatsConfig = {
   ignore: [],
   counters: [],
   epochs: [],
+  events: [],
   platforms: [],
   charts: {
     titles: true,
@@ -344,6 +369,46 @@ function parseEpochs(value: unknown): EpochRule[] {
   });
   unique(epochs.map((e) => e.version), 'epoch');
   return epochs.sort((a, b) => compareVersions(parseVersion(a.version)!, parseVersion(b.version)!));
+}
+
+/** A `YYYY-MM-DD` day. YAML can hand over a Date for an unquoted one, which reads as its UTC day. */
+function expectDay(value: unknown, path: string): string {
+  const text = value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString().slice(0, 10) : value;
+  if (typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    // Date rolls 2026-02-30 over to March, so the day must read back unchanged
+    const parsed = new Date(`${text}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text)) return text;
+  }
+  throw new ConfigError(`${path} must be a date such as 2026-10-14`);
+}
+
+function parseEventCharts(value: unknown, path: string): EventChart[] {
+  const names = expectList(value, path);
+  if (names.length === 0) throw new ConfigError(`${path} must name at least one chart`);
+  const charts = names.map((item, j) => {
+    const name = expectString(item, `${path}[${j}]`);
+    if (name === 'downloads-per-release') throw new ConfigError(`${path}[${j}] 'downloads-per-release' has no date axis`);
+    if (!EVENT_CHARTS.includes(name as EventChart)) {
+      throw new ConfigError(`${path}[${j}] '${name}' is not a date-axis chart: one of ${EVENT_CHARTS.join(', ')}`);
+    }
+    return name as EventChart;
+  });
+  unique(charts, path);
+  return charts;
+}
+
+function parseEvents(value: unknown): EventRule[] {
+  const events = expectList(value, 'events').map((item, i) => {
+    const path = `events[${i}]`;
+    const obj = expectObject(item, path);
+    checkKeys(obj, ['date', 'label', 'charts'], path);
+    const date = expectDay(obj.date, `${path}.date`);
+    const label = expectString(obj.label, `${path}.label`);
+    const charts = obj.charts === undefined ? undefined : parseEventCharts(obj.charts, `${path}.charts`);
+    return { date, label, ...(charts ? { charts } : {}) };
+  });
+  // a stable sort, so events on the same day keep their config order
+  return events.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function optionalBoolean(obj: Obj, key: string, path: string): boolean | undefined {
@@ -643,7 +708,7 @@ export function parseConfig(text: string): StatsConfig {
   }
   if (doc === null || doc === undefined) return structuredClone(DEFAULT_CONFIG);
   const root = expectObject(doc, 'the file');
-  checkKeys(root, ['releases', 'groups', 'ignore', 'counters', 'epochs', 'platforms', 'charts', 'docker', 'npm', 'cloudflare', 'badges'], 'top level');
+  checkKeys(root, ['releases', 'groups', 'ignore', 'counters', 'epochs', 'events', 'platforms', 'charts', 'docker', 'npm', 'cloudflare', 'badges'], 'top level');
 
   const cloudflare = root.cloudflare === undefined ? undefined : parseCloudflare(root.cloudflare);
   const config: StatsConfig = {
@@ -652,6 +717,7 @@ export function parseConfig(text: string): StatsConfig {
     ignore: root.ignore === undefined ? [] : parseIgnore(root.ignore),
     counters: root.counters === undefined ? [] : parseCounters(root.counters, cloudflare !== undefined),
     epochs: root.epochs === undefined ? [] : parseEpochs(root.epochs),
+    events: root.events === undefined ? [] : parseEvents(root.events),
     platforms: root.platforms === undefined ? [] : parsePlatforms(root.platforms),
     charts: root.charts === undefined ? structuredClone(DEFAULT_CONFIG.charts) : parseCharts(root.charts),
   };

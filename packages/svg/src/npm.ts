@@ -2,7 +2,7 @@
 // stacked by package. One path per package keeps the file small enough for a README.
 
 import type { Dataset, NpmData } from '@github-stats-action/core';
-import { animates } from '@github-stats-action/core';
+import { animates, visibleEvents } from '@github-stats-action/core';
 import {
   barWidth,
   dayOf,
@@ -30,7 +30,8 @@ import {
   type Key,
   type Theme,
 } from './svg';
-import { animated, buckets, staggerDelay } from './motion';
+import { eventMarks } from './events';
+import { LATE_MS, animated, buckets, staggerDelay } from './motion';
 import { windowed } from './window';
 import { INK, TYPE } from '@github-stats-action/core/theme';
 
@@ -94,7 +95,10 @@ export function npmDownloadsChart(all: Dataset, theme: Theme): string {
   const totals = ends.map((_, w) => sums.reduce((sum, row) => sum + finite(row[w] ?? 0), 0));
   const ticks = niceTicks(Math.max(0, ...totals));
   const scaleTop = ticks.at(-1) ?? 1;
-  const box: Box = { left: PLOT_LEFT, right: WIDTH - PAD, top: Math.max(plotTop(titled), rows.length ? legendY0 + LEGEND_ROW * rows.length + 8 : 0), bottom: 252 };
+  const events = visibleEvents(dataset.events, 'npm-downloads', npm.first, npm.latest);
+  // the event labels sit above the legend, so they clear it by their own rows
+  const legendBottom = rows.length ? legendY0 + LEGEND_ROW * rows.length + 8 : 0;
+  const box: Box = { left: PLOT_LEFT, right: WIDTH - PAD, top: Math.max(plotTop(titled, events.length > 0), legendBottom + (events.length ? 32 : 0)), bottom: 252 };
   const yOf = (v: number): number => box.bottom - (finite(v) / scaleTop) * (box.bottom - box.top);
   const legend = rows.flatMap((row, r) => {
     let x = PAD;
@@ -132,6 +136,16 @@ export function npmDownloadsChart(all: Dataset, theme: Theme): string {
       )
     : npm.packages.map((_, p) => pathOf(p, weeks.flat())).filter(Boolean);
 
+  // weeks count back from the latest day, so the short first week is the last one in the array
+  const marks = eventMarks(
+    events,
+    (date) => {
+      const w = count - 1 - Math.floor((dayOf(npm.latest) - dayOf(date)) / WEEK);
+      return w >= 0 ? box.left + w * slot + slot / 2 : undefined;
+    },
+    box,
+    theme,
+  );
   const label = timeLabel(count * WEEK);
   const picks = sample(count);
   const labels = picks.map((w, k) => ({
@@ -147,5 +161,6 @@ export function npmDownloadsChart(all: Dataset, theme: Theme): string {
     ...valueAxis(ticks, yOf, box, theme),
     ...xLabels(labels, box.bottom + 20, theme),
     ...bars,
-  ], motion ? ['rise'] : []);
+    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
+  ], motion ? ['rise', ...(marks.length ? ['fade' as const] : [])] : []);
 }

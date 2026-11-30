@@ -3,6 +3,7 @@
 import { esc, f0 } from './format';
 import { quarterMax, ticks } from './scale';
 import { type DayAxis, xTicks } from './days';
+import { EVENT_ROOM, drawEvents, eventsOn, type DayEvent } from './events';
 import { showTip, tipOn } from './tooltip';
 import { fadeFill, gridLines, resetSvg, svgEl, widthOf } from './svg';
 import { playsIntro } from './intro';
@@ -29,6 +30,8 @@ export interface TimelineOptions {
   animate: boolean;
   /** The chart's height in px; the default is the dashboard's usual 240. */
   height?: number;
+  /** Event markers on `axis`; they take rows of labels above the plot. */
+  events?: DayEvent[];
 }
 
 const HEIGHT = 240;
@@ -39,7 +42,7 @@ const START_LABEL_GAP = 60;
 export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
   const W = widthOf(svg);
   const H = o.height ?? HEIGHT;
-  const m = { l: 44, r: 16, t: 16, b: 28 };
+  const m = { l: 44, r: 16, t: 16 + (o.events?.length ? EVENT_ROOM : 0), b: 28 };
   resetSvg(svg, W, H, playsIntro(o.animate));
   const first = o.xs[0] ?? 0;
   const last = Math.max(first + 1, o.xs[o.xs.length - 1] ?? first + 1);
@@ -57,6 +60,7 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
 
   // one series gets a fade under its line and its last value at the end; several share the legend and the tooltip
   const single = o.series.length === 1;
+  const ends: { ex: number; ey: number; color: string; value: number }[] = [];
   o.series.forEach((s, j) => {
     let d = '';
     let open = false;
@@ -84,13 +88,15 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
     svgEl('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', pathLength: 1, class: 'draw' }, svg);
     const lastK = s.values.length - 1;
     const lastV = s.values[lastK];
-    if (single && lastV != null) {
-      const ex = x(o.xs[lastK] ?? last);
-      const ey = y(lastV);
-      svgEl('circle', { cx: ex, cy: ey, r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late' }, svg);
-      svgEl('text', { x: ex - 8, y: Math.max(m.t + 10, ey - 10), 'text-anchor': 'end', class: 'strong late' }, svg).textContent = f0(lastV);
-    }
+    if (single && lastV != null) ends.push({ ex: x(o.xs[lastK] ?? last), ey: y(lastV), color: s.color, value: lastV });
   });
+
+  drawEvents(svg, o.events ?? [], { x, a: first, b: last, top: m.t, bottom: y(0), width: W });
+  // the end marks come after the event lines, so a late event's line does not run through the value
+  for (const e of ends) {
+    svgEl('circle', { cx: e.ex, cy: e.ey, r: 4, fill: e.color, stroke: 'var(--surface)', 'stroke-width': 2, class: 'late' }, svg);
+    svgEl('text', { x: e.ex - 8, y: Math.max(m.t + 10, e.ey - 10), 'text-anchor': 'end', class: 'strong late' }, svg).textContent = f0(e.value);
+  }
 
   const cross = svgEl('line', { y1: m.t, y2: y(0), class: 'base', visibility: 'hidden' }, svg);
   const dots = o.series.map((s) => svgEl('circle', { r: 4, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, svg));
@@ -120,7 +126,8 @@ export function drawTimeline(svg: SVGSVGElement, o: TimelineOptions): void {
       const unit = value === 1 ? o.unit.one : o.unit.other;
       return `${esc(s.label)}: ${value == null ? '—' : f0(value)} ${esc(unit)}`;
     });
-    showTip(`<b>${esc(o.axis.long(day))}</b><br>${rows.join('<br>')}`, ev);
+    const events = eventsOn(o.events, day).map((e) => `<br><i>${esc(e.label)}</i>`).join('');
+    showTip(`<b>${esc(o.axis.long(day))}</b><br>${rows.join('<br>')}${events}`, ev);
   });
   hit.addEventListener('pointerleave', (ev) => {
     if (ev.pointerType === 'touch') return;

@@ -3,6 +3,7 @@
 
 import { animates, cumulativeDownloads, type Dataset } from '@github-stats-action/core';
 import { dayAxis, longDate } from '../days';
+import { dayEvents } from '../events';
 import { esc, f0 } from '../format';
 import { countedGroups, isEstimatedDay, monthEnds, onlyEstimated } from '../model';
 import { colorVar } from '../palette';
@@ -52,6 +53,7 @@ export function downloadsTotal(d: Dataset): Section {
     id: 'total',
     animate: animates(d.charts, 'downloads-total'),
     dashedBefore: measuredFrom > 0 ? measuredFrom : undefined,
+    events: dayEvents(d.events, 'downloads-total', axis, 0, n - 1),
     marker: measuredFrom > 0 && !estimatedOnly ? { index: measuredFrom, label: `Measured from ${axis.short(measuredFrom)}` } : undefined,
     rings: crossings.map((c) => ({ index: c.index, series: groups.findIndex((g) => g.name === c.ahead) })),
     describe: (v, i) => f0(v) + (isEstimatedDay(measuredFrom, i) ? ' (est.)' : ''),

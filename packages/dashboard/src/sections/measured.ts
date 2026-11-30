@@ -2,6 +2,7 @@
 
 import { animates, type Dataset, type MeasuredDay } from '@github-stats-action/core';
 import { dayAxis, longDate } from '../days';
+import { EVENT_ROOM, clampToAxis, drawEvents, dayEvents, eventsOn } from '../events';
 import { introDelay, introStagger, playsIntro } from '../intro';
 import { esc, f0, sgn } from '../format';
 import { countedGroups } from '../model';
@@ -58,6 +59,10 @@ export function measured(d: Dataset): Section {
 
 function drawMeasured(svg: SVGSVGElement, d: Dataset, series: MeasuredSeries, hasDocker: boolean, animate: boolean): void {
   const groups = countedGroups(d);
+  // the first measured day's span reaches back before day 0, so its events are kept and then drawn on day 0
+  const reach = Math.min(...[...series.byDay].map(([day, e]) => day - e.days + 1));
+  const events = clampToAxis(dayEvents(d.events, 'downloads-per-day', series.axis, reach, series.last));
+  const top = M.t + (events.length ? EVENT_ROOM : 0);
   const W = widthOf(svg);
   resetSvg(svg, W, H, playsIntro(animate));
   const N = series.last + 1;
@@ -71,8 +76,8 @@ function drawMeasured(svg: SVGSVGElement, d: Dataset, series: MeasuredSeries, ha
   // only the positive part is drawn; a negative change sits on the baseline and its sign stays in the tip
   const mx = quarterMax(Math.max(0, ...entries.map(([, e]) => groups.reduce((s, g) => s + pos(e.groups[g.name]), 0))));
   const dx = quarterMax(Math.max(0, ...entries.map(([, e]) => pos(e.docker))));
-  const y = (v: number): number => M.t + (H - M.t - M.b) * (1 - v / mx);
-  const yd = (v: number): number => M.t + (H - M.t - M.b) * (1 - v / dx);
+  const y = (v: number): number => top + (H - top - M.b) * (1 - v / mx);
+  const yd = (v: number): number => top + (H - top - M.b) * (1 - v / dx);
 
   gridLines(svg, ticks(mx), y, M.l, W - M.r, f0);
   svgEl('text', { x: 2, y: M.t - 10, class: 'ink' }, svg).textContent = 'downloads';
@@ -119,11 +124,14 @@ function drawMeasured(svg: SVGSVGElement, d: Dataset, series: MeasuredSeries, ha
     svgEl('text', { x: cx(day), y: H - 8, 'text-anchor': 'middle' }, svg).textContent = slotLabel(series, day, sw);
   }
 
+  drawEvents(svg, events, { x: cx, a: 0, b: series.last, top, bottom: y(0), width: W });
+
   // one hit area per day, the whole slot, so a bar or dot is easy to hit
   for (let day = 0; day <= series.last; day++) {
     const e = series.byDay.get(day);
-    const hit = hitRect(svg, M.l + sw * day, M.t, sw, H - M.t - M.b);
-    tipOn(hit, (ev) => showTip(e ? changeTip(e, d) : `<b>${esc(series.axis.long(day))}</b><br>No snapshot that day`, ev));
+    const hit = hitRect(svg, M.l + sw * day, top, sw, H - top - M.b);
+    const notes = eventsOn(events, day).map((x) => `<br><i>${esc(x.label)}</i>`).join('');
+    tipOn(hit, (ev) => showTip((e ? changeTip(e, d) : `<b>${esc(series.axis.long(day))}</b><br>No snapshot that day`) + notes, ev));
   }
 }
 

@@ -2,7 +2,7 @@
 // their dates, joined by a monotone curve with a dot on each, over a fade to the baseline.
 
 import type { Dataset, StarPoint } from '@github-stats-action/core';
-import { HEX_COLOUR_RE, TYPE, animates, drawShares, monotonePath, starsSamples, type CurvePoint } from '@github-stats-action/core';
+import { HEX_COLOUR_RE, TYPE, animates, drawShares, monotonePath, starsSamples, visibleEvents, type CurvePoint } from '@github-stats-action/core';
 import {
   areaGradient,
   compact,
@@ -31,13 +31,14 @@ import {
   type Box,
   type Theme,
 } from './svg';
+import { eventMarks } from './events';
 import { DRAW_MS, LATE_MS, animated } from './motion';
 import { windowed, windowSet } from './window';
 
 /** The plot's bottom sits this far above the chart's foot, where the x labels go. */
 const PLOT_FOOT = 48;
 
-const boxOf = (titled: boolean, height: number): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled), bottom: height - PLOT_FOOT });
+const boxOf = (titled: boolean, height: number, labelled = false): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled, labelled), bottom: height - PLOT_FOOT });
 
 export function starsChart(all: Dataset, theme: Theme): string {
   const dataset = windowed(all, 'stars');
@@ -45,14 +46,16 @@ export function starsChart(all: Dataset, theme: Theme): string {
   const note = 'Cumulative stargazers';
   const titled = showTitle(dataset, 'stars');
   const height = dataset.charts?.stars.height ?? HEIGHT;
-  const box = boxOf(titled, height);
   const [head] = dataset.stars;
   const last = dataset.stars.at(-1);
 
   if (!head || !last) {
     const message = all.totals.stars === 0 ? 'No stars yet' : windowSet(all, 'stars') ? 'No stars in this window' : 'No stargazer history';
-    return svgDocument(theme, title, `${title}: ${message}.`, [...heading(title, note, theme, [], titled), emptyNote(message, box, theme)], [], height);
+    return svgDocument(theme, title, `${title}: ${message}.`, [...heading(title, note, theme, [], titled), emptyNote(message, boxOf(titled, height), theme)], [], height);
   }
+
+  const events = visibleEvents(dataset.events, 'stars', head.date, last.date);
+  const box = boxOf(titled, height, events.length > 0);
 
   // the peak, not the last count: a dip (stars removed) must stay on the plot
   const peak = Math.max(...dataset.stars.map((p) => p.stars));
@@ -91,6 +94,7 @@ export function starsChart(all: Dataset, theme: Theme): string {
     const right = i === samples.length - 1 ? box.right : (xs[i]! + xs[i + 1]!) / 2;
     return `<rect x="${px(left)}" y="${box.top}" width="${px(right - left)}" height="${box.bottom - box.top}" fill-opacity="0"><title>${esc(tip(p, i))}</title></rect>`;
   });
+  const marks = eventMarks(events, (date) => xOf(dayOf(date)), box, theme);
 
   return svgDocument(theme, title, `${title}: ${last.stars} stargazers on ${last.date}.`, [
     `<defs>${areaGradient('stars-fade', color)}</defs>`,
@@ -102,6 +106,8 @@ export function starsChart(all: Dataset, theme: Theme): string {
       `<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${motion ? ' pathLength="1"' : ''}/>`,
     ]),
     ...dots.flat(),
+    // before the end label, so an event's line in the last days stays under the count
+    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
     ...animated(motion, 'fade', endLabel(lastX, yOf(last.stars), last, color, theme, box), `animation-delay:${LATE_MS}ms`),
     ...hover,
   ], motion ? ['draw', 'fade', 'pop'] : [], height);

@@ -395,6 +395,12 @@ svg .sep {
   stroke-width: 1;
 }
 
+svg .event {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
 svg .cap {
   fill: var(--muted);
 }

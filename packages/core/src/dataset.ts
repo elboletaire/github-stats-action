@@ -213,6 +213,7 @@ export function buildDataset(input: BuildInput): Dataset {
     measuredDaily,
     stars: buildStars(input.stargazers ?? [], nowMs),
     charts: config.charts,
+    ...(config.events.length ? { events: config.events.map((e) => ({ ...e })) } : {}),
     releaseDownloads,
     ...(input.traffic ? { traffic: input.traffic } : {}),
     ...(npm ? { npm } : {}),

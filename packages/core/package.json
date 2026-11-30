@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme": "./src/theme.ts",
-    "./stars": "./src/stars.ts"
+    "./stars": "./src/stars.ts",
+    "./events": "./src/events.ts"
   },
   "dependencies": {
     "up-fetch": "^2.6.1",

@@ -2,6 +2,7 @@
 
 import { animates, type Dataset } from '@github-stats-action/core';
 import { dayAxis } from '../days';
+import { dayEvents } from '../events';
 import { esc, f1 } from '../format';
 import { countedGroups } from '../model';
 import { colorVar } from '../palette';
@@ -34,6 +35,7 @@ export function estimated(d: Dataset): Section {
     directLabels: true,
     id: 'estimated',
     animate: animates(d.charts, 'downloads-per-day'),
+    events: dayEvents(d.events, 'downloads-per-day', axis, 0, n - 1),
     describe: (v) => `${f1(v)}/day (est.)`,
   });
   return { el, redraw };

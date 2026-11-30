@@ -2,10 +2,11 @@
 // estimated per-day series by group as stacked areas. The note says which one it is.
 
 import type { Dataset } from '@github-stats-action/core';
-import { MARK, animates } from '@github-stats-action/core';
+import { MARK, animates, visibleEvents } from '@github-stats-action/core';
 import {
   areaGradient,
   barWidth,
+  dayLabel,
   dayOf,
   edgeAnchor,
   emptyNote,
@@ -31,7 +32,8 @@ import {
   type Segment,
   type Theme,
 } from './svg';
-import { animated, animatedRun } from './motion';
+import { eventMarks } from './events';
+import { LATE_MS, animated, animatedRun } from './motion';
 import { windowed, windowSet } from './window';
 
 /** Measured bars need at least this many snapshot days; before that the estimate is shown. */
@@ -41,7 +43,7 @@ export const MIN_MEASURED_DAYS = 14;
 const ESTIMATED_HINT = 'Estimated per day';
 const MEASURED_HINT = 'Measured per day';
 
-const boxOf = (titled: boolean): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled), bottom: 252 });
+const boxOf = (titled: boolean, labelled = false): Box => ({ left: PLOT_LEFT, right: WIDTH - PAD, top: plotTop(titled, labelled), bottom: 252 });
 const title = 'Downloads per day';
 
 export function downloadsPerDayChart(all: Dataset, theme: Theme): string {
@@ -50,17 +52,16 @@ export function downloadsPerDayChart(all: Dataset, theme: Theme): string {
   const dataset = windowed(all, 'downloads-per-day');
   const keys: Key[] = dataset.groups.map((g) => ({ label: g.label, color: seriesColor(theme, g.color) }));
   const titled = showTitle(dataset, 'downloads-per-day');
-  const box = boxOf(titled);
   const empty = windowSet(all, 'downloads-per-day') ? 'No downloads in this window' : 'No downloads yet';
   if (measuredAll >= MIN_MEASURED_DAYS) {
     if (dataset.measuredDaily.length === 0) {
       const note = 'Measured, change between daily snapshots (0 days)';
-      return emptyChart(theme, keys, note, MEASURED_HINT, box, titled, empty);
+      return emptyChart(theme, keys, note, MEASURED_HINT, boxOf(titled), titled, empty);
     }
-    return measuredBars(dataset, theme, keys, box, titled);
+    return measuredBars(dataset, theme, keys, titled);
   }
   const note = `Estimated, spread over each release's live window (measured needs ${MIN_MEASURED_DAYS} days, have ${plural(measuredAll, 'day')})`;
-  return estimatedAreas(dataset, theme, keys, note, box, titled, empty);
+  return estimatedAreas(dataset, theme, keys, note, titled, empty);
 }
 
 /** A chart with nothing to draw: its note, and the message in the middle of the plot. */
@@ -68,9 +69,12 @@ function emptyChart(theme: Theme, keys: Key[], note: string, hint: string, box: 
   return svgDocument(theme, title, `${title}: ${message.toLowerCase()}.`, [...heading(title, note, theme, keys, titled, hint), emptyNote(message, box, theme)]);
 }
 
-function measuredBars(dataset: Dataset, theme: Theme, keys: Key[], box: Box, titled: boolean): string {
+function measuredBars(dataset: Dataset, theme: Theme, keys: Key[], titled: boolean): string {
   const days = dataset.measuredDaily;
   const motion = animates(dataset.charts, 'downloads-per-day');
+  // a measured day covers the days that end on its date, so the first one reaches back before itself
+  const events = visibleEvents(dataset.events, 'downloads-per-day', dayLabel(dayOf(days[0]!.date) - days[0]!.days + 1), days.at(-1)!.date);
+  const box = boxOf(titled, events.length > 0);
   const totals = days.map((d) => dataset.groups.reduce((sum, g) => sum + finite(d.groups[g.name] ?? 0), 0));
   const ticks = niceTicks(Math.max(0, ...totals));
   const top = ticks.at(-1) ?? 1;
@@ -78,6 +82,17 @@ function measuredBars(dataset: Dataset, theme: Theme, keys: Key[], box: Box, tit
 
   const slot = (box.right - box.left) / days.length;
   const width = barWidth(slot);
+  // an event sits on the bar of the measured day whose span holds it; a day inside no span has no mark
+  const marks = eventMarks(
+    events,
+    (date) => {
+      const day = dayOf(date);
+      const i = days.findIndex((d) => day > dayOf(d.date) - d.days && day <= dayOf(d.date));
+      return i < 0 ? undefined : box.left + i * slot + slot / 2;
+    },
+    box,
+    theme,
+  );
   const columns = days.map((d, i) => {
     const x = box.left + i * slot + (slot - width) / 2;
     const span = d.days > 1 ? ` (${d.days} days)` : '';
@@ -103,14 +118,17 @@ function measuredBars(dataset: Dataset, theme: Theme, keys: Key[], box: Box, tit
     ...valueAxis(ticks, yOf, box, theme),
     ...xLabels(labels, box.bottom + 20, theme),
     ...animatedRun(motion, 'rise', columns),
-  ], motion ? ['rise'] : []);
+    ...animated(motion, 'fade', marks, `animation-delay:${LATE_MS}ms`),
+  ], motion ? ['rise', ...(marks.length ? ['fade' as const] : [])] : []);
 }
 
-function estimatedAreas(dataset: Dataset, theme: Theme, keys: Key[], note: string, box: Box, titled: boolean, empty: string): string {
+function estimatedAreas(dataset: Dataset, theme: Theme, keys: Key[], note: string, titled: boolean, empty: string): string {
   const { estimatedDaily } = dataset;
   const motion = animates(dataset.charts, 'downloads-per-day');
   const count = Math.max(0, ...dataset.groups.map((g) => estimatedDaily.groups[g.name]?.length ?? 0));
   const start = dayOf(estimatedDaily.start);
+  const events = visibleEvents(dataset.events, 'downloads-per-day', dayLabel(start), dayLabel(start + count - 1));
+  const box = boxOf(titled, events.length > 0);
   const valueOf = (name: string, i: number): number => finite(estimatedDaily.groups[name]?.[i] ?? 0);
 
   const sums = Array.from({ length: count }, (_, i) => dataset.groups.reduce((sum, g) => sum + valueOf(g.name, i), 0));
@@ -140,13 +158,26 @@ function estimatedAreas(dataset: Dataset, theme: Theme, keys: Key[], note: strin
   const marks = sample(count);
   const label = timeLabel(count);
   const labels = marks.map((i, k) => ({ x: xOf(i), value: label(start + i), anchor: edgeAnchor(k, marks.length) }));
+  const eventLines = eventMarks(events, (date) => xOf(dayOf(date) - start), box, theme);
 
   const body =
     count === 0
       ? [emptyNote(empty, box, theme)]
-      : [...(defs.length ? [`<defs>${defs.join('')}</defs>`] : []), ...valueAxis(ticks, yOf, box, theme), ...xLabels(labels, box.bottom + 20, theme), ...animated(motion, 'wipe', areas)];
+      : [
+          ...(defs.length ? [`<defs>${defs.join('')}</defs>`] : []),
+          ...valueAxis(ticks, yOf, box, theme),
+          ...xLabels(labels, box.bottom + 20, theme),
+          ...animated(motion, 'wipe', areas),
+          ...animated(motion, 'fade', eventLines, `animation-delay:${LATE_MS}ms`),
+        ];
 
-  return svgDocument(theme, title, `${title}: estimated per day by group.`, [...heading(title, note, theme, keys, titled, ESTIMATED_HINT), ...body], motion && areas.length ? ['wipe'] : []);
+  return svgDocument(
+    theme,
+    title,
+    `${title}: estimated per day by group.`,
+    [...heading(title, note, theme, keys, titled, ESTIMATED_HINT), ...body],
+    motion && areas.length ? ['wipe', ...(eventLines.length ? ['fade' as const] : [])] : [],
+  );
 }
 
 // The band between `base` and `upper`, filled with `fill` (a colour or a gradient reference), with a 2px line
