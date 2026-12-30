@@ -21,7 +21,7 @@ export function platforms(d: Dataset): Section {
   return {
     el: makeSection(
       `<div><h2>Platforms</h2><p class="note">All-time downloads by file, summed over every release. Ignored files are excluded.</p></div>` +
-      `<div class="cols">${blocks.join('')}</div>`,
+      `<div class="platforms">${blocks.join('')}</div>`,
     ),
   };
 }

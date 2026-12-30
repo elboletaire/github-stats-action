@@ -477,10 +477,20 @@ svg .cap {
   touch-action: pan-y;
 }
 
-.cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 24px;
+/* Multi-column, not grid: groups differ a lot in length, and columns balance them. */
+.platforms {
+  columns: 2 300px;
+  column-gap: 24px;
+  margin-bottom: -24px;
+}
+
+.platforms > div {
+  break-inside: avoid;
+  padding-bottom: 24px;
+}
+
+.platforms > :only-child {
+  column-span: all;
 }
 
 .bars {
