@@ -185,16 +185,20 @@ export function wireDailyChart(el: HTMLElement, options: DailyOptions): () => vo
     }
     drawEvents(chart, options.events ?? [], { x, a, b, top: m.t, bottom: y(0), width: W, taken, delay: WIPE_MS });
     // end labels beside the dots, nudged apart when two lines end close together
-    const ends = series.map((s, j) => ({ s, j, y: y(tops[j]![b] ?? 0) })).sort((p, q) => p.y - q.y);
+    const ends = series.map((s, j) => ({ s, j, y: y(tops[j]![b] ?? 0) })).sort((p, q) => p.y - q.y || (stacked ? q.j - p.j : 0));
     ends.forEach((e, k) => {
       const above = ends[k - 1];
       if (above && e.y - above.y < 13) e.y = above.y + 13;
+    });
+    // each label leaves room for the ones under it, so lines ending near zero don't pile up on the baseline
+    ends.forEach((e, k) => {
+      e.y = Math.min(e.y, H - m.b - 8 - 13 * (ends.length - 1 - k));
     });
     for (const e of options.directLabels ? ends : []) {
       const endX = x(b);
       // the label goes left of the line when it would still run past the right edge
       const left = endX + 10 + e.s.label.length * 6.5 > W - 2;
-      svgEl('text', { x: left ? endX - 10 : endX + 10, y: Math.min(H - m.b - 4, e.y + 4), class: 'ink late', 'text-anchor': left ? 'end' : 'start', ...introDelay(WIPE_MS) }, chart).textContent = e.s.label;
+      svgEl('text', { x: left ? endX - 10 : endX + 10, y: e.y + 4, class: 'ink late', 'text-anchor': left ? 'end' : 'start', ...introDelay(WIPE_MS) }, chart).textContent = e.s.label;
     }
 
     const cross = svgEl('line', { y1: m.t, y2: y(0), class: 'base', visibility: 'hidden' }, chart);
