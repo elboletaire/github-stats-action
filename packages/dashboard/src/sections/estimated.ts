@@ -1,4 +1,4 @@
-// Estimated downloads per day: a zoomable line chart over an overview strip, with presets and a table view.
+// Estimated downloads per day: stacked bands by group over an overview strip, with presets and a table view.
 
 import { animates, type Dataset } from '@github-stats-action/core';
 import { dayAxis } from '../days';
@@ -21,17 +21,17 @@ export function estimated(d: Dataset): Section {
     '</tbody>';
   const el = makeSection(
     `<div><h2>Downloads per day over time<span class="est">estimated</span></h2>` +
-    `<p class="note">Uniform-spread estimate: a release's downloads are assumed to arrive at a constant rate while it was the latest release, so the lines step at each release and cannot show spikes inside a window. Hover for a day. Drag the strip below to choose the range; wheel or pinch over the chart to zoom, double-click to reset.</p></div>` +
+    `<p class="note">Uniform-spread estimate: a release's downloads are assumed to arrive at a constant rate while it was the latest release, so the chart steps at each release and cannot show spikes inside a window. Hover for a day. Drag the strip below to choose the range; wheel or pinch over the chart to zoom, double-click to reset.</p></div>` +
     `<div class="presets"><span class="group" data-presets></span></div>` +
     legendHtml(groups.map((g) => ({ label: g.label, color: colorVar(g) }))) +
-    `<div class="scroll"><svg data-chart role="img" aria-label="Estimated downloads per day over time, by group"></svg></div>` +
+    `<div class="scroll"><svg data-chart role="img" aria-label="Estimated downloads per day over time, stacked by group"></svg></div>` +
     `<div class="scroll"><svg data-strip role="img" aria-label="Overview of the whole series with the range shown above"></svg></div>` +
     `<details><summary>Table view</summary><div class="scroll"><table>${table}</table></div></details>`,
   );
   const redraw = wireDailyChart(el, {
     start: d.estimatedDaily.start,
     series: groups.map((g, j) => ({ label: g.label, color: colorVar(g), values: series[j] ?? [] })),
-    stacked: false,
+    stacked: true,
     directLabels: true,
     id: 'estimated',
     animate: animates(d.charts, 'downloads-per-day'),
