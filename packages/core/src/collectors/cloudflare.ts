@@ -11,6 +11,12 @@ import { createClient, type Client, type FetchFn } from './client';
 const WINDOW_DAYS = 90;
 const OVERLAP_DAYS = 3;
 const CHUNK_DAYS = 7;
+// A sampled answer is asked again up to RETRIES times, RETRY_DELAY_MS apart, within RETRY_BUDGET per run.
+const RETRIES = 3;
+const RETRY_BUDGET = 12;
+const RETRY_DELAY_MS = 5000;
+// Days a sampled chunk's new days wait for a clean answer before they are stored as they came.
+const PENDING_DAYS = 3;
 
 interface DayRange {
   /** First day, YYYY-MM-DD. */
@@ -25,6 +31,14 @@ interface SqlRow {
   value?: string;
   users: string;
   events: string;
+  /** The largest sample interval of the rows; above 1 the answer came from a sample. */
+  max_interval?: string;
+}
+
+/** The retries left in a run, shared by every query of it. */
+interface Retries {
+  sleep: (ms: number) => Promise<void>;
+  left: number;
 }
 
 /**
@@ -83,7 +97,7 @@ export function cloudflareSql(rule: CloudflareRule, range: DayRange, filter: str
   const where = Object.entries(dimension?.where ?? {})
     .map(([name, text]) => ` AND ${rule.dimensions.find((d) => d.name === name)!.column} = '${text}'`)
     .join('');
-  return `SELECT ${dayExpr} AS day${value}, count(DISTINCT ${rule.users}) AS users, sum(_sample_interval) AS events FROM ${rule.dataset} WHERE timestamp >= toDateTime('${from} 00:00:00') AND timestamp < toDateTime('${to} 00:00:00')${filter}${where} GROUP BY ${group} ORDER BY day FORMAT JSON`;
+  return `SELECT ${dayExpr} AS day${value}, count(DISTINCT ${rule.users}) AS users, sum(_sample_interval) AS events, max(_sample_interval) AS max_interval FROM ${rule.dataset} WHERE timestamp >= toDateTime('${from} 00:00:00') AND timestamp < toDateTime('${to} 00:00:00')${filter}${where} GROUP BY ${group} ORDER BY day FORMAT JSON`;
 }
 
 /** The Analytics Engine SQL API; the token needs Account Analytics: Read. */
@@ -104,10 +118,38 @@ async function query(api: Client, accountId: string, sql: string): Promise<SqlRo
   return body.data;
 }
 
-/** The days of one chunk: the totals first, then each dimension's values under the days that have totals. */
-async function fetchChunk(api: Client, rule: CloudflareRule, accountId: string, filter: string, piece: DayRange): Promise<CloudflareDay[]> {
+/**
+ * Runs one query, asking again while its answer is sampled and the query and the run have retries left.
+ * `sampled` tells whether the last answer still is.
+ */
+async function queryAnswer(api: Client, accountId: string, sql: string, retries: Retries): Promise<{ rows: SqlRow[]; sampled: boolean }> {
+  const isSampled = (rows: SqlRow[]) => rows.some((row) => Number(row.max_interval) > 1);
+  let rows = await query(api, accountId, sql);
+  for (let attempt = 0; attempt < RETRIES && isSampled(rows) && retries.left > 0; attempt++) {
+    retries.left--;
+    await retries.sleep(RETRY_DELAY_MS);
+    rows = await query(api, accountId, sql);
+  }
+  return { rows, sampled: isSampled(rows) };
+}
+
+/**
+ * The days of one chunk: the totals first, then each dimension's values under the days that have totals.
+ * `sampled` names the queries whose last answer is still sampled: 'totals', or a dimension's name.
+ */
+async function fetchChunk(
+  api: Client,
+  rule: CloudflareRule,
+  accountId: string,
+  filter: string,
+  piece: DayRange,
+  retries: Retries,
+): Promise<{ days: CloudflareDay[]; sampled: string[] }> {
   const days = new Map<string, CloudflareDay>();
-  for (const row of await query(api, accountId, cloudflareSql(rule, piece, filter))) {
+  const sampled: string[] = [];
+  const totals = await queryAnswer(api, accountId, cloudflareSql(rule, piece, filter), retries);
+  if (totals.sampled) sampled.push('totals');
+  for (const row of totals.rows) {
     // the widened window also returns the neighbouring days, which their own chunk fetches
     if (row.day < piece.start || row.day >= piece.end) continue;
     // values come from the API, so a `__proto__` value must become an ordinary key, not the prototype
@@ -115,19 +157,22 @@ async function fetchChunk(api: Client, rule: CloudflareRule, accountId: string, 
     days.set(row.day, { date: row.day, users: Number(row.users), events: Number(row.events), by });
   }
   for (const dimension of rule.dimensions) {
-    for (const row of await query(api, accountId, cloudflareSql(rule, piece, filter, dimension))) {
+    const answer = await queryAnswer(api, accountId, cloudflareSql(rule, piece, filter, dimension), retries);
+    if (answer.sampled) sampled.push(dimension.name);
+    for (const row of answer.rows) {
       const day = days.get(row.day);
       if (!day) continue;
       const counts: CloudflareCount = { users: Number(row.users), events: Number(row.events) };
       day.by[dimension.name]![row.value!] = counts;
     }
   }
-  return [...days.values()];
+  return { days: [...days.values()], sampled };
 }
 
 /**
- * The dataset's stored days brought up to `today`: every chunk is fetched first, then merged by day with
- * the fetched days replacing the stored ones. A failed query logs a warning and returns the stored series.
+ * The stored days brought up to `today`, the fetched days replacing the stored ones by day. A sampled chunk
+ * keeps its stored days, and its new days wait for the next run (see `pendingSince`). A failed query
+ * logs a warning and returns the stored series.
  */
 export async function fetchCloudflareSeries(
   api: Client,
@@ -137,12 +182,34 @@ export async function fetchCloudflareSeries(
   stored: CloudflareSeries | undefined,
   today: string,
   log: Logger,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<CloudflareSeries | undefined> {
   const range = cloudflareRange(stored?.days ?? [], today);
   const filter = releasedFilter(rule, releases);
+  const retries: Retries = { sleep, left: RETRY_BUDGET };
+  const lastStored = stored?.days.at(-1)?.date;
+  const storedDates = new Set((stored?.days ?? []).map((d) => d.date));
+  const accept = stored?.pendingSince !== undefined && today >= addDays(stored.pendingSince, PENDING_DAYS);
   const fetched: CloudflareDay[] = [];
+  let pending = false;
   try {
-    for (const piece of cloudflareChunks(range.start, range.end)) fetched.push(...(await fetchChunk(api, rule, accountId, filter, piece)));
+    for (const piece of cloudflareChunks(range.start, range.end)) {
+      const chunk = await fetchChunk(api, rule, accountId, filter, piece, retries);
+      const label = `cloudflare: ${rule.dataset} ${piece.start} to ${addDays(piece.end, -1)}`;
+      if (chunk.sampled.length === 0) {
+        fetched.push(...chunk.days);
+      } else if (accept) {
+        fetched.push(...chunk.days.filter((day) => !storedDates.has(day.date)));
+        log.warning(`${label} still sampled (${chunk.sampled.join(', ')}) after ${PENDING_DAYS} days: new days stored as they came`);
+      } else {
+        log.warning(`${label} came back sampled (${chunk.sampled.join(', ')}): stored days kept, new days left for the next run`);
+        // a chunk that only covers stored days can wait without leaving a gap, so the run goes on
+        if (!lastStored || piece.end > addDays(lastStored, 1)) {
+          pending = true;
+          break;
+        }
+      }
+    }
   } catch (error) {
     log.warning(`cloudflare: ${rule.dataset} not collected (${(error as Error).message})`);
     return stored;
@@ -151,5 +218,6 @@ export async function fetchCloudflareSeries(
   for (const day of fetched) byDate.set(day.date, day);
   const days = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   log.info(`cloudflare: ${rule.dataset} ${fetched.length} days fetched, ${days.length} stored`);
-  return { schema: 1, dataset: rule.dataset, days };
+  if (!pending) return { schema: 1, dataset: rule.dataset, days };
+  return { schema: 1, dataset: rule.dataset, days, pendingSince: stored?.pendingSince ?? today };
 }

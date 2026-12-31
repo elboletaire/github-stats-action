@@ -210,6 +210,7 @@ The token and the account ID are secrets, passed as the `cloudflare-token` and `
 ```
 
 - **First run:** backfills the last 90 days. **Later runs:** fetch from 3 days before the last stored day, so late points overwrite the stored values. Only complete UTC days are stored; today never is.
+- **Sampled answers:** Analytics Engine sometimes answers a query from a 10% sample, which leaves the distinct users far too low. Every query also asks for `max(_sample_interval)`, and one that comes back above 1 is asked again, up to 3 times, 5 seconds apart (12 retries a run at most). When a query of a 7-day chunk stays sampled, a warning names it and its days, and the chunk is set aside: its stored days keep their values, and its new days, with every later one, wait for the next run. After 3 days of waiting the new days are stored as they came.
 - **`released: true`** on one `kind: semver` dimension counts a row only when its version is a published, non-prerelease GitHub release (its version is the tag with any leading `v` removed; only plain `X.Y.Z` tags count) and its timestamp is at or after that release's publish time. Test builds of unreleased versions drop out.
 - **`where: { client: gui }`** on a dimension counts only the rows where the other dimension holds that value. Dimensions may share a column when their `where`s differ. Values can't hold quotes or backslashes, and `where` compares the raw column value, before any locale grouping. Stored days aren't refiltered, so adding a `where` to a dimension with history mixes the old unfiltered days in: use a new dimension name instead.
 - **`locale: true`** reads the values as language tags, grouped by primary subtag (`tr-TR`, `tr_tr` and `tr` are `tr`) and labelled by their English name, `Turkish (tr)`. Users add up across the tags, as one install has one OS locale a day. **`supported: [en, es]`** (needs `locale`) marks each share as supported or not, and the dashboard adds a Translated column of yes or not yet cells to that dimension's table.
@@ -230,7 +231,7 @@ What you get:
 Caveats:
 
 - Every users figure is approximate. The hash changes daily, so one install that checks on several days counts on each; the 7-day figure is an average of daily counts, not distinct users over the week.
-- Events are the sum of Analytics Engine's sample intervals, so they are estimates when the dataset is sampled.
+- Events are the sum of Analytics Engine's sample intervals, so they are estimates when the dataset is sampled as it is written. Such a dataset is also stored up to 3 days late, its users are undercounted, and its stored days are no longer refreshed for late points.
 - Analytics Engine counts checks, not downloads or installs. Counters still count release assets.
 
 ## Pages (optional)

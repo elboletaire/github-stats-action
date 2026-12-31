@@ -188,6 +188,20 @@ describe('writeNpmSeries', () => {
 });
 
 describe('writeCloudflareSeries', () => {
+  it('writes the pending day as a line before the days, and reads it back', async () => {
+    const dir = await tmp();
+    const series: CloudflareSeries = {
+      schema: 1,
+      dataset: 'checks',
+      pendingSince: '2026-10-24',
+      days: [{ date: '2026-10-23', users: 1, events: 1, by: {} }],
+    };
+    await writeCloudflareSeries(dir, series);
+    const text = await readFile(join(dir, 'cloudflare', 'checks.json'), 'utf8');
+    expect(text.split('\n').slice(0, 5)).toEqual(['{', '"schema": 1,', '"dataset": "checks",', '"pendingSince": "2026-10-24",', '"days": [']);
+    expect(await readCloudflareSeries(dir, 'checks')).toEqual(series);
+  });
+
   it('writes one line per day and reads back the same series', async () => {
     const dir = await tmp();
     const series: CloudflareSeries = {

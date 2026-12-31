@@ -268,6 +268,8 @@ export interface CloudflareSeries {
   schema: 1;
   dataset: string;
   days: CloudflareDay[];
+  /** The run day (YYYY-MM-DD) since which new days are held back as sampled; absent when none are. */
+  pendingSince?: string;
 }
 
 export interface CloudflareDimensionInfo {
