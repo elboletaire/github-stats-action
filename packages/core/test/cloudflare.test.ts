@@ -107,13 +107,13 @@ describe('cloudflareSql', () => {
 
   it('counts the day of the timestamp for the totals when there is no day blob', () => {
     expect(cloudflareSql(plain, range, '')).toBe(
-      "SELECT formatDateTime(timestamp, '%Y-%m-%d') AS day, count(DISTINCT index1) AS users, sum(_sample_interval) AS events FROM checks WHERE timestamp >= toDateTime('2026-10-17 00:00:00') AND timestamp < toDateTime('2026-10-24 00:00:00') GROUP BY day ORDER BY day FORMAT JSON",
+      "SELECT formatDateTime(timestamp, '%Y-%m-%d') AS day, count(DISTINCT index1) AS users, sum(_sample_interval) AS events, max(_sample_interval) AS max_interval FROM checks WHERE timestamp >= toDateTime('2026-10-17 00:00:00') AND timestamp < toDateTime('2026-10-24 00:00:00') GROUP BY day ORDER BY day FORMAT JSON",
     );
   });
 
   it('groups a dimension by its value, and widens the window by a day around the day blob', () => {
     expect(cloudflareSql(dimensioned, range, ' AND false', dimensioned.dimensions[0])).toBe(
-      "SELECT blob5 AS day, blob1 AS value, count(DISTINCT index1) AS users, sum(_sample_interval) AS events FROM manga_downloader_checks WHERE timestamp >= toDateTime('2026-10-16 00:00:00') AND timestamp < toDateTime('2026-10-25 00:00:00') AND false GROUP BY day, value ORDER BY day FORMAT JSON",
+      "SELECT blob5 AS day, blob1 AS value, count(DISTINCT index1) AS users, sum(_sample_interval) AS events, max(_sample_interval) AS max_interval FROM manga_downloader_checks WHERE timestamp >= toDateTime('2026-10-16 00:00:00') AND timestamp < toDateTime('2026-10-25 00:00:00') AND false GROUP BY day, value ORDER BY day FORMAT JSON",
     );
   });
 });
@@ -133,7 +133,7 @@ cloudflare:
 
   it('adds the where rows after the released filter, each as its dimension column', () => {
     expect(cloudflareSql(scoped, range, ' AND false', scoped.dimensions[2])).toBe(
-      "SELECT formatDateTime(timestamp, '%Y-%m-%d') AS day, blob7 AS value, count(DISTINCT index1) AS users, sum(_sample_interval) AS events FROM checks WHERE timestamp >= toDateTime('2026-10-17 00:00:00') AND timestamp < toDateTime('2026-10-24 00:00:00') AND false AND blob1 = 'cli' AND blob6 = 'en' GROUP BY day, value ORDER BY day FORMAT JSON",
+      "SELECT formatDateTime(timestamp, '%Y-%m-%d') AS day, blob7 AS value, count(DISTINCT index1) AS users, sum(_sample_interval) AS events, max(_sample_interval) AS max_interval FROM checks WHERE timestamp >= toDateTime('2026-10-17 00:00:00') AND timestamp < toDateTime('2026-10-24 00:00:00') AND false AND blob1 = 'cli' AND blob6 = 'en' GROUP BY day, value ORDER BY day FORMAT JSON",
     );
   });
 
@@ -225,5 +225,134 @@ describe('fetchCloudflareSeries', () => {
     const log = logger();
     expect(await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], undefined, '2026-10-26', log)).toBeUndefined();
     expect(log.warning).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchCloudflareSeries with sampled answers', () => {
+  const noSleep = () => vi.fn<(ms: number) => Promise<void>>(async () => {});
+  // the totals and the dimensions of 2026-10-25, clean, as the answer of every query
+  const clean = (sql: string) => {
+    if (sql.includes('blob1 AS value')) return { data: [{ day: '2026-10-25', value: 'gui', users: '2', events: '3' }] };
+    if (sql.includes('AS value')) return { data: [] };
+    return { data: [{ day: '2026-10-25', users: '2', events: '3' }] };
+  };
+  // a backfill from 2026-07-28 where the chunk starting 2026-09-01 is sampled and each other day answers 4
+  const backfillHeld = async () => {
+    const fake = fakeCloudflare((sql) => {
+      const from = /timestamp >= toDateTime\('(\d{4}-\d{2}-\d{2})/.exec(sql)![1]!;
+      return { data: [{ day: from, users: '4', events: '4', max_interval: from === '2026-09-01' ? '10' : '1' }] };
+    });
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], undefined, '2026-10-26', logger(), noSleep());
+    return { fake, series };
+  };
+
+  it('asks a sampled query again and stores the clean figures', async () => {
+    let asks = 0;
+    const fake = fakeCloudflare((sql) => {
+      if (!sql.includes('blob1 AS value')) return clean(sql);
+      asks++;
+      return asks === 1
+        ? { data: [{ day: '2026-10-25', value: 'gui', users: '2', events: '3', max_interval: '10' }] }
+        : { data: [{ day: '2026-10-25', value: 'gui', users: '20', events: '30', max_interval: '1' }] };
+    });
+    const sleep = noSleep();
+    const log = logger();
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), dimensioned, ACCOUNT, [], undefined, '2026-10-26', log, sleep);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(5000);
+    expect(log.warning).not.toHaveBeenCalled();
+    expect(series).not.toHaveProperty('pendingSince');
+    expect(series!.days).toEqual([
+      { date: '2026-10-25', users: 2, events: 3, by: { client: { gui: { users: 20, events: 30 } }, version: {} } },
+    ]);
+  });
+
+  it('holds the new days back while a query stays sampled, and keeps the stored days', async () => {
+    const fake = fakeCloudflare((sql) =>
+      sql.includes('blob1 AS value') ? { data: [{ day: '2026-10-25', value: 'gui', users: '2', events: '3', max_interval: '10' }] } : clean(sql),
+    );
+    const sleep = noSleep();
+    const log = logger();
+    const old = stored([day('2026-10-20', 1), day('2026-10-24', 1)]);
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), dimensioned, ACCOUNT, [], old, '2026-10-26', log, sleep);
+    expect(sleep).toHaveBeenCalledTimes(3);
+    expect(series!.days).toEqual(old.days);
+    expect(series!.pendingSince).toBe('2026-10-26');
+    expect(log.warning).toHaveBeenCalledWith(
+      expect.stringMatching(/manga_downloader_checks 2026-10-21 to 2026-10-25 came back sampled \(client\)/),
+    );
+  });
+
+  it('stops a backfill at a held chunk, so no later chunk is stored past a gap', async () => {
+    const { fake, series } = await backfillHeld();
+    expect(series!.days.map((d) => d.date)).toEqual(['2026-07-28', '2026-08-04', '2026-08-11', '2026-08-18', '2026-08-25']);
+    expect(series!.pendingSince).toBe('2026-10-26');
+    expect(fake.sqls.some((sql) => sql.includes("timestamp >= toDateTime('2026-09-08"))).toBe(false);
+  });
+
+  it('picks the held days up on the next run, from 3 days before the last stored day', async () => {
+    const { series: held } = await backfillHeld();
+    const fake = fakeCloudflare((sql) => {
+      const from = /timestamp >= toDateTime\('(\d{4}-\d{2}-\d{2})/.exec(sql)![1]!;
+      return { data: [{ day: from, users: '4', events: '4', max_interval: '1' }] };
+    });
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], held, '2026-10-27', logger(), noSleep());
+    expect(fake.sqls[0]).toContain("timestamp >= toDateTime('2026-08-22 00:00:00')");
+    expect(series!.days.map((d) => d.date)).toContain('2026-09-05');
+    expect(series).not.toHaveProperty('pendingSince');
+  });
+
+  it('keeps the stored days on a same-day rerun, and starts no pending clock', async () => {
+    const old = stored([day('2026-10-24', 1), day('2026-10-25', 1)]);
+    const fake = fakeCloudflare(() => ({ data: [{ day: '2026-10-25', users: '2', events: '3', max_interval: '10' }] }));
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], old, '2026-10-26', logger(), noSleep());
+    expect(series).toEqual(old);
+    expect(series).not.toHaveProperty('pendingSince');
+  });
+
+  it('keeps the old pending day while the new days are still sampled', async () => {
+    const old = { ...stored([day('2026-10-20', 1)]), pendingSince: '2026-10-24' };
+    const fake = fakeCloudflare(() => ({ data: [{ day: '2026-10-25', users: '2', events: '3', max_interval: '10' }] }));
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], old, '2026-10-26', logger(), noSleep());
+    expect(series!.days).toEqual(old.days);
+    expect(series!.pendingSince).toBe('2026-10-24');
+  });
+
+  it('stores the new days as they came once they have waited 3 days', async () => {
+    const old = { ...stored([day('2026-10-20', 1)]), pendingSince: '2026-10-23' };
+    const fake = fakeCloudflare(() => ({
+      data: [
+        { day: '2026-10-20', users: '9', events: '9', max_interval: '10' },
+        { day: '2026-10-25', users: '2', events: '3', max_interval: '10' },
+      ],
+    }));
+    const log = logger();
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], old, '2026-10-26', log, noSleep());
+    expect(series).toEqual({
+      schema: 1,
+      dataset: 'checks',
+      days: [day('2026-10-20', 1), { date: '2026-10-25', users: 2, events: 3, by: {} }],
+    });
+    expect(series).not.toHaveProperty('pendingSince');
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('stored as they came'));
+  });
+
+  it('spends at most 12 retries a run', async () => {
+    const fake = fakeCloudflare(() => ({ data: [{ day: '2026-10-25', users: '2', events: '3', max_interval: '10' }] }));
+    const sleep = noSleep();
+    const waited = { schema: 1 as const, dataset: 'checks', days: [], pendingSince: '2026-10-23' };
+    await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), plain, ACCOUNT, [], waited, '2026-10-26', logger(), sleep);
+    expect(sleep).toHaveBeenCalledTimes(12);
+    expect(fake.sqls).toHaveLength(25);
+  });
+
+  it('leaves the stored days as they are when a new dimension is sampled', async () => {
+    const old = stored([day('2026-10-20', 1)]);
+    const fake = fakeCloudflare((sql) =>
+      sql.includes('blob2 AS value') ? { data: [{ day: '2026-10-25', value: '1.2.3', users: '2', events: '3', max_interval: '10' }] } : clean(sql),
+    );
+    const series = await fetchCloudflareSeries(cloudflareClient(fake.fetch, 't'), dimensioned, ACCOUNT, [], old, '2026-10-26', logger(), noSleep());
+    expect(series!.days).toEqual(old.days);
+    expect(series!.pendingSince).toBe('2026-10-26');
   });
 });

@@ -90,7 +90,8 @@ export async function readCloudflareSeries(dir: string, dataset: string): Promis
 /** One day per line, like the npm series. */
 export async function writeCloudflareSeries(dir: string, series: CloudflareSeries): Promise<void> {
   const days = series.days.map((day) => `  ${JSON.stringify(day)}`).join(',\n');
-  const text = `{\n"schema": ${series.schema},\n"dataset": ${JSON.stringify(series.dataset)},\n"days": [\n${days}\n]\n}\n`;
+  const pending = series.pendingSince !== undefined ? `"pendingSince": ${JSON.stringify(series.pendingSince)},\n` : '';
+  const text = `{\n"schema": ${series.schema},\n"dataset": ${JSON.stringify(series.dataset)},\n${pending}"days": [\n${days}\n]\n}\n`;
   await mkdir(join(dir, 'cloudflare'), { recursive: true });
   await writeFile(join(dir, 'cloudflare', `${series.dataset}.json`), text);
 }
